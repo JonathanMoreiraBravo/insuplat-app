@@ -223,7 +223,9 @@ function formAct(f,id,re){const ids={};const c=CAT(f),r=id?S.actividades.find(a=
  const defs2=[{k:'t_actividad',l:'Actividad',t:'dl',o:c.actividades,w:'w2',ph:'ej. '+C2.a},{k:'t_cant',l:'Cantidad (rendimiento)',t:'num'},{k:'t_rend',l:'Unidad de rendimiento',t:'sel',o:c.rendimientos},
   {k:'t_cantMat',l:'Cantidad de material',t:'num'},{k:'t_medida',l:'Medida',t:'sel',o:c.medidas},{k:'t_material',l:'Material usado (escriba o elija)',t:'dl',o:c.materiales,w:'w2',ph:'Escriba el material'},{k:'t_obs',l:'Observaciones',t:'area',w:'wf'}];
  const r2v={t_rend:'Ninguno',t_medida:'Ninguno',t_cant:0,t_cantMat:0};
- const chips=id?'':`<div style="margin-top:14px"><div class="row" style="justify-content:space-between"><b>Trabajadores de la casilla 1</b><input id="wq" placeholder="Filtrar nombres…" style="max-width:220px"></div><p class="small mute" style="margin:2px 0 6px">Marque uno o varios: se crea un registro por cada trabajador con los mismos datos.</p><div class="chips" id="wch">${c.trabajadores.filter(t=>!esTodo(t)).map(t=>`<label><input type="checkbox" value="${esc(t)}">${esc(t)}</label>`).join('')}</div></div></div>
+ const chips=id?'':`<div style="margin-top:14px"><div class="row" style="justify-content:space-between"><b>Trabajadores de la casilla 1</b><input id="wq" placeholder="Filtrar nombres…" style="max-width:220px"></div><p class="small mute" style="margin:2px 0 6px">Marque uno o varios: se crea un registro por cada trabajador con los mismos datos.</p><div class="chips" id="wch">${c.trabajadores.filter(t=>!esTodo(t)).map(t=>`<label><input type="checkbox" value="${esc(t)}">${esc(t)}</label>`).join('')}</div></div><div id="polv" class="polv" hidden><h3>Cálculo de polvo Ana por flor</h3><p class="small mute" style="margin:0 0 8px">Escriba los kilos y las flores del día, y las flores que polinizó cada trabajador marcado. La app calcula los kilos de cada uno y los pone en «Cantidad de material».</p>
+  <div class="fgrid"><label>Kilos utilizados en el día<input id="p_kg" type="number" step="any" inputmode="decimal"></label><label>Flores totales en el día<input id="p_fl" type="number" step="any" inputmode="decimal"></label><label>Kilos por flor<input id="p_kpf" readonly tabindex="-1" style="background:var(--bg);font-weight:700"></label></div>
+  <div id="p_ws" style="margin-top:10px"></div></div></div>
   <div class="casilla c2"><h3>Casilla 2 · Todo el personal <span class="small mute">(sin pago · misma fecha, finca y lote)</span></h3><p class="small mute" style="margin:0 0 8px">Ej.: Cosecha de fruta (racimos) · 1313 Racimos. Si no aplica, deje la actividad vacía y solo se guarda la casilla 1.</p><div class="fgrid">${defs2.map(d=>F(d,r2v[d.k])).join('')}</div></div>`;
  const rev=id&&esAsis()?`<div class="card" style="margin-top:14px;background:var(--bg)"><b>Revisión</b> ${estado(r.estado)}<label style="margin-top:8px">Nota para el responsable<input id="rnota" value="${esc(r.nota||'')}"></label><p class="small mute" style="margin:6px 0 0">Registrado por ${esc(r.creadoPor)} ${r.creadoEn?'el '+new Date(r.creadoEn).toLocaleString('es-EC'):''}${r.editadoPor?' · editado por '+esc(r.editadoPor):''}</p></div>`:'';
  const B=[];
@@ -235,13 +237,27 @@ function formAct(f,id,re){const ids={};const c=CAT(f),r=id?S.actividades.find(a=
    if(ws.length&&!o.actividad){toast('Escriba la actividad de la casilla 1');return false}
    if(o.actividad&&!ws.length){toast('Marque al menos un trabajador en la casilla 1');return false}
    if(!ws.length&&!hay2){toast('Llene la casilla 1 (trabajadores) o la casilla 2 (Todo el personal)');return false}
-   const msg=[];if(ws.length)msg.push('Casilla 1: '+await guardarActs(f,o,ws,ids));
+   const P=polvoAna();if(P){if(!(P.kg>0&&P.fl>0)){toast('Escriba los kilos y las flores totales del día');return false}
+    const falta=ws.filter(w=>!(P.flw[w]>0));if(falta.length){toast('Escriba las flores polinizadas de: '+falta.join(', '));return false}}
+   const msg=[];if(ws.length){if(P){const res=[];for(const w of ws)res.push(await guardarActs(f,{...o,cant:P.flw[w],rend:'Flores',cantMat:r2(P.kpf*P.flw[w]),medida:o.medida&&o.medida!=='Ninguno'?o.medida:'Kg',material:o.material&&o.material!=='Ninguno'?o.material:(c.materiales.find(m=>/polvo ana/i.test(m))||'Polvo Ana'),kgDia:P.kg,floresDia:P.fl,kgPorFlor:P.kpf},[w],ids));msg.push('Casilla 1: '+ws.length+' trabajador(es) con su polvo Ana')}
+    else msg.push('Casilla 1: '+await guardarActs(f,o,ws,ids))}
    if(hay2){const o2=calcAct({fecha:o.fecha,sub:o.sub,lote:o.lote,actividad:t.t_actividad,jornal:0,precio:0,bono:0,cant:t.t_cant,rend:t.t_rend||'Ninguno',cantMat:t.t_cantMat,medida:t.t_medida||'Ninguno',material:t.t_material,obs:t.t_obs});
     msg.push('Casilla 2: '+await guardarActs(f,o2,[TODO_P],ids))}
    toast(msg.join(' · '))}re()}});
  modal((id?'Actividad':'Nueva actividad')+' · '+FINCAS[f].n,`${!puede&&id?'<p class="note">Solo lectura: este registro ya fue revisado o pertenece a otro usuario.</p>':''}${id?`<div class="fgrid">${defs.map(d=>F(d,r[d.k])).join('')}</div>`:`<div class="fgrid">${defs.slice(0,3).map(d=>F(d,r[d.k])).join('')}</div><div class="casilla c1"><h3>Casilla 1 · Trabajadores <span class="small mute">(con pago)</span></h3><div class="fgrid">${defs.slice(3).map(d=>F(d,r[d.k])).join('')}</div>`}${chips}${rev}`,B);
  const upd=()=>{const o=leer(dlg,defs);$('#f__total').value=money(o.jornal*o.precio+o.bono)};dlg.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',upd));upd();
- if(!id){$('[name=t_actividad]').oninput=e=>{const u=$('[name=t_rend]');if(/racimo|cosecha|embarque|enfund/i.test(e.target.value)&&u.value==='Ninguno')u.value='Racimos'};$('#wq').oninput=e=>{const q=e.target.value.toLowerCase();$$('#wch label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q))};}}
+ if(!id){$('[name=t_actividad]').oninput=e=>{const u=$('[name=t_rend]');if(/racimo|cosecha|embarque|enfund/i.test(e.target.value)&&u.value==='Ninguno')u.value='Racimos'};$('#wq').oninput=e=>{const q=e.target.value.toLowerCase();$$('#wch label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q))};
+  const flw={};
+  const pinta=()=>{const on=/poliniz/i.test($('[name=actividad]').value);$('#polv').hidden=!on;if(!on)return;
+   $$('#p_ws input').forEach(x=>flw[x.dataset.w]=x.value);const P=polvoAna(),ws=$$('#wch input:checked').map(x=>x.value);
+   $('#p_kpf').value=P&&P.kpf?String(+P.kpf.toFixed(6)).replace('.',','):'';
+   $('#p_ws').innerHTML=ws.length?`<table class="ptab"><thead><tr><th>Trabajador</th><th>Flores polinizadas</th><th>Kilos utilizados</th></tr></thead><tbody>${ws.map(w=>`<tr><td>${esc(w)}</td><td><input type="number" step="any" inputmode="decimal" data-w="${esc(w)}" value="${esc(flw[w]||'')}"></td><td class="n" data-k="${esc(w)}"></td></tr>`).join('')}</tbody></table>`:'<p class="small mute">Marque los trabajadores para escribir sus flores.</p>';
+   const calc=()=>{const P=polvoAna();$$('#p_ws [data-k]').forEach(td=>{const v=P&&P.kpf&&P.flw[td.dataset.k]?r2(P.kpf*P.flw[td.dataset.k]):'';td.textContent=v===''?'':nf(v)+' kg'})};
+   $$('#p_ws input').forEach(x=>x.oninput=()=>{flw[x.dataset.w]=x.value;calc()});calc()};
+  ['[name=actividad]','#p_kg','#p_fl'].forEach(q=>$(q).addEventListener('input',pinta));$$('#wch input').forEach(x=>x.addEventListener('change',pinta));pinta()}}
+// Polvo Ana: kilos por flor = kilos del día ÷ flores totales; kilos del trabajador = kilos por flor × sus flores.
+function polvoAna(){const b=$('#polv');if(!b||b.hidden)return null;const kg=num($('#p_kg').value),fl=num($('#p_fl').value),flw={};
+ $$('#p_ws input').forEach(x=>flw[x.dataset.w]=num(x.value));return {kg,fl,kpf:kg>0&&fl>0?kg/fl:0,flw}}
 const TODO_P='Todo el personal',esTodo=t=>normA(t)===normA(TODO_P);
 const grupoAct=a=>[a.fecha,a.finca,a.lote||''].join('|');
 const enPares=R=>[...R].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||(a.finca||'').localeCompare(b.finca||'')||String(a.lote||'').localeCompare(String(b.lote||''),'es',{numeric:true})||(esTodo(a.trabajador)-esTodo(b.trabajador))||(b.creadoEn||'').localeCompare(a.creadoEn||''));
