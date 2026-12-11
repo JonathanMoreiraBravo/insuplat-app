@@ -214,7 +214,7 @@ function vInicio(m){const mes=PAN.mes;const meses=uniq([today().slice(0,7),...S.
 /* ============ ACTIVIDADES ============ */
 const estado=e=>`<span class="st s-${esc(e||'Pendiente')}">${esc(e||'Pendiente')}</span>`;
 function colsAct(conFinca){return [{k:'fecha',l:'Fecha',f:fdate},...(conFinca?[{k:'finca',l:'Finca',f:v=>FINCAS[v]?.n}]:[]),{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'lote',l:'Lote'},{k:'trabajador',l:'Trabajador'},{k:'actividad',l:'Actividad'},{k:'jornal',l:'Jornal',n:1,s:1},{k:'precio',l:'Precio',n:1,f:money},{k:'bono',l:'Bono',n:1,s:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'cant',l:'Cant.',n:1},{k:'rend',l:'Rendimiento'},{l:'Material',v:r=>r.material&&r.material!=='Ninguno'?(r.cantMat?nf(r.cantMat)+' ':'')+(r.medida&&r.medida!=='Ninguno'?r.medida+' ':'')+r.material:''},{k:'obs',l:'Observaciones'},{l:'Estado',h:r=>estado(r.estado)+(r.nota?`<div class="small mute">${esc(r.nota)}</div>`:'')},{k:'creadoPor',l:'Registró'}]}
-function formAct(f,id,re){const ids={};const c=CAT(f),r=id?S.actividades.find(a=>a.id===id):{fecha:today(),sub:c.subfincas[0],jornal:1,bono:0,rend:'Ninguno',medida:'Ninguno',material:'',cantMat:0,cant:0};
+function formAct(f,id,re){FIN_ACT=f;const ids={};const c=CAT(f),r=id?S.actividades.find(a=>a.id===id):{fecha:today(),sub:c.subfincas[0],jornal:1,bono:0,rend:'Ninguno',medida:'Ninguno',material:'',cantMat:0,cant:0};
  const mio=!id||r.creadoPor===ME.nombre;const puede=can('act',f,true)&&(esAsis()||ME.rol==='admin_platano'||(mio&&r.estado!=='Revisado'));
  const defs=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'sub',l:'Finca / sector',t:'sel',o:c.subfincas,blank:false},{k:'lote',l:'Lote',t:'sel',o:c.lotes},{k:'actividad',l:'Actividad',t:'dl',o:c.actividades,w:'w2'},
   ...(id?[{k:'trabajador',l:'Trabajador',t:'dl',o:c.trabajadores,w:'w2'}]:[]),{k:'jornal',l:'Jornal (días)',t:'num'},{k:'precio',l:'Precio ($ por jornal)',t:'num'},{k:'bono',l:'Bono ($)',t:'num'},{k:'_total',l:'Total $',t:'calc'},
@@ -248,17 +248,26 @@ function formAct(f,id,re){const ids={};const c=CAT(f),r=id?S.actividades.find(a=
  const upd=()=>{const o=leer(dlg,defs);$('#f__total').value=money(o.jornal*o.precio+o.bono)};dlg.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',upd));upd();
  if(!id){$('[name=t_actividad]').oninput=e=>{const u=$('[name=t_rend]');if(/racimo|cosecha|embarque|enfund/i.test(e.target.value)&&u.value==='Ninguno')u.value='Racimos'};$('#wq').oninput=e=>{const q=e.target.value.toLowerCase();$$('#wch label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q))};
   const flw={};
-  const pinta=()=>{const on=/poliniz/i.test($('[name=actividad]').value);$('#polv').hidden=!on;if(!on)return;
+  const pinta=()=>{const on=/poliniz/i.test($('[name=actividad]').value);$('#polv').hidden=!on;if(!on){llenaMat(null,[]);return}
    $$('#p_ws input').forEach(x=>flw[x.dataset.w]=x.value);const P=polvoAna(),ws=$$('#wch input:checked').map(x=>x.value);
    $('#p_kpf').value=P&&P.kpf?String(+P.kpf.toFixed(6)).replace('.',','):'';
    $('#p_ws').innerHTML=ws.length?`<table class="ptab"><thead><tr><th>Trabajador</th><th>Flores polinizadas</th><th>Kilos utilizados</th></tr></thead><tbody>${ws.map(w=>`<tr><td>${esc(w)}</td><td><input type="number" step="any" inputmode="decimal" data-w="${esc(w)}" value="${esc(flw[w]||'')}"></td><td class="n" data-k="${esc(w)}"></td></tr>`).join('')}</tbody></table>`:'<p class="small mute">Marque los trabajadores para escribir sus flores.</p>';
-   const calc=()=>{const P=polvoAna();$$('#p_ws [data-k]').forEach(td=>{const v=P&&P.kpf&&P.flw[td.dataset.k]?r2(P.kpf*P.flw[td.dataset.k]):'';td.textContent=v===''?'':nf(v)+' kg'})};
+   const calc=()=>{const P=polvoAna();$$('#p_ws [data-k]').forEach(td=>{const v=P&&P.kpf&&P.flw[td.dataset.k]?r2(P.kpf*P.flw[td.dataset.k]):'';td.textContent=v===''?'':nf(v)+' kg'});llenaMat(P,ws)};
    $$('#p_ws input').forEach(x=>x.oninput=()=>{flw[x.dataset.w]=x.value;calc()});calc()};
   ['[name=actividad]','#p_kg','#p_fl'].forEach(q=>$(q).addEventListener('input',pinta));$$('#wch input').forEach(x=>x.addEventListener('change',pinta));pinta()}}
+function llenaMat(P,ws){const cm=$('[name=cantMat]'),ca=$('[name=cant]'),lb=cm.parentElement.firstChild;
+ if(!P){if(cm.readOnly){cm.readOnly=ca.readOnly=false;cm.style.background=ca.style.background='';lb.textContent='Cantidad de material'}return}
+ cm.readOnly=ca.readOnly=true;cm.style.background=ca.style.background='#fffbe6';
+ const kg=w=>P.kpf&&P.flw[w]?r2(P.kpf*P.flw[w]):0;
+ cm.value=ws.length?r2(ws.reduce((t,w)=>t+kg(w),0)):0;ca.value=ws.reduce((t,w)=>t+(P.flw[w]||0),0);
+ lb.textContent=ws.length>1?'Cantidad de material (suma de '+ws.length+' trabajadores)':'Cantidad de material';
+ const rd=$('[name=rend]');if([...rd.options].some(o=>o.value==='Flores'))rd.value='Flores';
+ const md=$('[name=medida]');if(md.value==='Ninguno'||!md.value)md.value='Kg';
+ const mt=$('[name=material]');if(!mt.value||mt.value==='Ninguno')mt.value=CAT(FIN_ACT).materiales.find(m=>/polvo ana/i.test(m))||'Polvo Ana'}
 // Polvo Ana: kilos por flor = kilos del día ÷ flores totales; kilos del trabajador = kilos por flor × sus flores.
 function polvoAna(){const b=$('#polv');if(!b||b.hidden)return null;const kg=num($('#p_kg').value),fl=num($('#p_fl').value),flw={};
  $$('#p_ws input').forEach(x=>flw[x.dataset.w]=num(x.value));return {kg,fl,kpf:kg>0&&fl>0?kg/fl:0,flw}}
-const TODO_P='Todo el personal',esTodo=t=>normA(t)===normA(TODO_P);
+let FIN_ACT='palma';const TODO_P='Todo el personal',esTodo=t=>normA(t)===normA(TODO_P);
 const grupoAct=a=>[a.fecha,a.finca,a.lote||''].join('|');
 const enPares=R=>[...R].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||(a.finca||'').localeCompare(b.finca||'')||String(a.lote||'').localeCompare(String(b.lote||''),'es',{numeric:true})||(esTodo(a.trabajador)-esTodo(b.trabajador))||(b.creadoEn||'').localeCompare(a.creadoEn||''));
 const clsPar=(r,prev)=>[prev&&grupoAct(prev)!==grupoAct(r)?'gtop':'',esTodo(r.trabajador)?'c2row':''].join(' ').trim();
