@@ -1,0 +1,18 @@
+{
+  "name": "Insuplat · Sistema agrícola",
+  "short_name": "Insuplat",
+  "description": "Control de actividades, producción, costos, compras, inventario y bodega de las fincas Palma y Plátano.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1f4d2b",
+  "theme_color": "#1f4d2b",
+  "icons": [
+    {"src": "icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
