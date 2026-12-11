@@ -82,7 +82,7 @@ const SB={tok:null,
  async login(ced,cl){this.tok=null;const j=await this.rpc('login',{p_cedula:ced,p_clave:cl});if(!j||!j.token)return false;this.tok=j.token;SES.set({t:j.token,ced});return true}};
 const SES={k:'insuplat_sesion',get(){try{return JSON.parse(localStorage.getItem(this.k))}catch(e){return null}},set(o){try{localStorage.setItem(this.k,JSON.stringify(o))}catch(e){}},del(){try{localStorage.removeItem(this.k)}catch(e){}document.documentElement.classList.remove('ses')}};
 const DB={
- async load(t){if(CFG.modo==='supabase'){let out=[],from=0;for(;;){const p=await SB.q(t+'?select=id,d&order=id',{headers:{Range:from+'-'+(from+999)}});out=out.concat(p.map(x=>({...x.d,id:x.id})));if(p.length<1000)break;from+=1000}S[t]=out}else S[t]=LS.get(t)||[];return S[t]},
+ async load(t){if(CFG.modo==='supabase'){const vistos=new Set(),out=[];const N=1000;for(let from=0;;from+=N){const p=await SB.q(t+'?select=id,d&order=id&limit='+N+'&offset='+from);let nuevos=0;for(const x of p)if(!vistos.has(x.id)){vistos.add(x.id);out.push({...x.d,id:x.id});nuevos++}if(p.length<N||!nuevos)break}S[t]=out}else S[t]=LS.get(t)||[];return S[t]},
  async add(t,row){row.id=row.id||uid();row.creadoEn=row.creadoEn||new Date().toISOString();row.creadoPor=row.creadoPor||ME?.nombre||'';
   if(CFG.modo==='supabase'){const{id,...d}=row;await SB.q(t,{method:'POST',body:JSON.stringify({id,d})})}
   (S[t]=S[t]||[]).push(row);if(CFG.modo!=='supabase')LS.set(t,S[t]);return row},
