@@ -219,18 +219,25 @@ function formAct(f,id,re){const ids={};const c=CAT(f),r=id?S.actividades.find(a=
  const defs=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'sub',l:'Finca / sector',t:'sel',o:c.subfincas,blank:false},{k:'lote',l:'Lote',t:'sel',o:c.lotes},{k:'actividad',l:'Actividad',t:'dl',o:c.actividades,w:'w2'},
   ...(id?[{k:'trabajador',l:'Trabajador',t:'dl',o:c.trabajadores,w:'w2'}]:[]),{k:'jornal',l:'Jornal (días)',t:'num'},{k:'precio',l:'Precio ($ por jornal)',t:'num'},{k:'bono',l:'Bono ($)',t:'num'},{k:'_total',l:'Total $',t:'calc'},
   {k:'cant',l:'Cantidad (rendimiento)',t:'num'},{k:'rend',l:'Unidad de rendimiento',t:'sel',o:c.rendimientos},{k:'cantMat',l:'Cantidad de material',t:'num'},{k:'medida',l:'Medida',t:'sel',o:c.medidas},{k:'material',l:'Material usado',t:'dl',o:c.materiales,w:'w2'},{k:'obs',l:'Observaciones',t:'area',w:'wf'}];
- const chips=id?'':`<div style="margin-top:14px"><div class="row" style="justify-content:space-between"><b>Trabajadores</b><input id="wq" placeholder="Filtrar nombres…" style="max-width:220px"></div><p class="small mute" style="margin:2px 0 6px">Marque uno o varios: se crea un registro por cada trabajador con los mismos datos.</p><div class="chips" id="wch">${c.trabajadores.map(t=>`<label><input type="checkbox" value="${esc(t)}">${esc(t)}</label>`).join('')}</div></div>`;
+ const chips=id?'':`<div class="todo-p" style="margin-top:14px"><label><input type="checkbox" id="wtodo" value="${esc(TODO_P)}"><span><b>Todo el personal</b><br><span class="small mute">Registro del grupo completo, sin pago (ej. cosecha: 1313 racimos). Jornal, precio y bono quedan en 0.</span></span></label></div>
+  <div id="wbox" style="margin-top:14px"><div class="row" style="justify-content:space-between"><b>Trabajadores</b><input id="wq" placeholder="Filtrar nombres…" style="max-width:220px"></div><p class="small mute" style="margin:2px 0 6px">Marque uno o varios: se crea un registro por cada trabajador con los mismos datos.</p><div class="chips" id="wch">${c.trabajadores.filter(t=>!esTodo(t)).map(t=>`<label><input type="checkbox" value="${esc(t)}">${esc(t)}</label>`).join('')}</div></div>`;
  const rev=id&&esAsis()?`<div class="card" style="margin-top:14px;background:var(--bg)"><b>Revisión</b> ${estado(r.estado)}<label style="margin-top:8px">Nota para el responsable<input id="rnota" value="${esc(r.nota||'')}"></label><p class="small mute" style="margin:6px 0 0">Registrado por ${esc(r.creadoPor)} ${r.creadoEn?'el '+new Date(r.creadoEn).toLocaleString('es-EC'):''}${r.editadoPor?' · editado por '+esc(r.editadoPor):''}</p></div>`:'';
  const B=[];
  if(id&&puede)B.push({l:'Eliminar',c:'del',f:()=>{confirmar('¿Eliminar este registro de actividad?',async()=>{await DB.del('actividades',id);toast('Eliminado');re()});return false}});
  if(id&&esAsis()){B.push({l:'Marcar observado',c:'ghost',f:async()=>{await DB.upd('actividades',id,{...leer(dlg,defs),estado:'Observado',nota:$('#rnota').value});toast('Marcado como observado');re()}});B.push({l:'Guardar y marcar revisado',c:'pri',f:async()=>{await DB.upd('actividades',id,{...calcAct(leer(dlg,defs)),estado:'Revisado',nota:$('#rnota').value,revisadoPor:ME.nombre});toast('Revisado');re()}})}
  else if(puede)B.push({l:id?'Guardar cambios':'Guardar registro',c:f==='palma'?'pri':'pl',f:async()=>{const o=calcAct(leer(dlg,defs));if(!o.fecha||!o.actividad){toast('Fecha y actividad son obligatorias');return false}
   if(id){await DB.upd('actividades',id,{...o,estado:esAsis()?r.estado:'Pendiente'});toast('Cambios guardados')}
-  else{const ws=$$('#wch input:checked').map(x=>x.value);if(!ws.length){toast('Elija al menos un trabajador');return false}
+  else{const todo=$('#wtodo').checked,ws=todo?[TODO_P]:$$('#wch input:checked').map(x=>x.value);if(!ws.length){toast('Elija al menos un trabajador o «Todo el personal»');return false}
+   if(todo){o.jornal=0;o.precio=0;o.bono=0;o.total=0}
    toast(await guardarActs(f,o,ws,ids))}re()}});
  modal((id?'Actividad':'Nueva actividad')+' · '+FINCAS[f].n,`${!puede&&id?'<p class="note">Solo lectura: este registro ya fue revisado o pertenece a otro usuario.</p>':''}<div class="fgrid">${defs.map(d=>F(d,r[d.k])).join('')}</div>${chips}${rev}`,B);
  const upd=()=>{const o=leer(dlg,defs);$('#f__total').value=money(o.jornal*o.precio+o.bono)};dlg.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',upd));upd();
- if(!id)$('#wq').oninput=e=>{const q=e.target.value.toLowerCase();$$('#wch label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q))}}
+ if(!id){$('#wq').oninput=e=>{const q=e.target.value.toLowerCase();$$('#wch label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q))};
+  // «Todo el personal»: registro de rendimiento del grupo, sin pago (como en el Excel). Bloquea la lista de nombres y deja el pago en 0.
+  const pagos=['jornal','precio','bono'].map(k=>dlg.querySelector(`[name="${k}"]`)).filter(Boolean);
+  $('#wtodo').onchange=e=>{const on=e.target.checked;$('#wbox').style.opacity=on?.4:1;$$('#wch input').forEach(x=>{x.disabled=on;if(on)x.checked=false});$('#wq').disabled=on;
+   pagos.forEach(x=>{if(on){x.dataset.antes=x.value;x.value=0}else if(x.dataset.antes!=null)x.value=x.dataset.antes;x.readOnly=on});upd()}}}
+const TODO_P='Todo el personal',esTodo=t=>normA(t)===normA(TODO_P);
 // Clave de un registro: misma finca, fecha, lote, actividad y trabajador = el mismo registro (no se duplica, se actualiza).
 const normA=v=>String(v??'').trim().toLowerCase();
 const claveAct=a=>[a.finca,a.fecha,a.lote||'',normA(a.actividad),normA(a.trabajador)].join('|');
