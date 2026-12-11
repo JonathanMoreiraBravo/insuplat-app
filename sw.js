@@ -1,5 +1,5 @@
 // Insuplat: guarda la app para que abra rápido; los datos siempre van a Supabase.
-const CACHE = 'insuplat-v5';
+const CACHE = 'insuplat-v6';
 const ARCHIVOS = ['./', 'index.html', 'app.js', 'config.js', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png', 'favicon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
