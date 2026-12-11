@@ -184,7 +184,7 @@ async function entrar(e){e.preventDefault();if(ENTRANDO)return;const ced=$('#lc'
  if(!ME||ME.activo===false){$('#lerr').textContent='Usuario inactivo. Consulte con la asistente de producción.';ME=null;return}
  if(CFG.modo!=='supabase')SES.set({id:ME.id});iniciar()}catch(err){console.error(err);$('#lerr').textContent='No se pudo conectar: '+err.message}
  finally{ENTRANDO=false;lb.disabled=false;lb.textContent='Entrar'}}
-async function cargarTodo(){for(const t of TABLAS)await DB.load(t)}
+async function cargarTodo(){await Promise.all(TABLAS.map(t=>DB.load(t)))} // todas las tablas a la vez (antes una tras otra)
 function iniciar(){$('#login').hidden=true;$('#app').hidden=false;$('#lp').value='';if(ME.cambiarClave)cambiarClave(true);go()}
 function salir(){if(CFG.modo==='supabase'&&SB.tok)SB.rpc('salir').catch(()=>{});SES.del();ME=null;SB.tok=null;$('#app').hidden=true;$('#login').hidden=false;history.replaceState(null,'',location.pathname)}
 function cambiarClave(oblig){modal(oblig?'Cree su clave personal':'Cambiar clave',`${oblig?'<p class="note">Es su primer ingreso con la clave temporal. Cree una clave personal de al menos 6 caracteres.</p>':''}<div class="fgrid">${CFG.modo==='supabase'?`<label class="wf">Clave actual${oblig?' (la temporal)':''}<input type="password" id="c0" autocomplete="current-password"></label>`:''}<label>Nueva clave<input type="password" id="c1" autocomplete="new-password"></label><label>Repetir clave<input type="password" id="c2" autocomplete="new-password"></label></div>`,[{l:'Guardar clave',c:'pri',f:async()=>{const a=$('#c1').value,b=$('#c2').value;if(a.length<6||a!==b){toast(a!==b?'Las claves no coinciden':'Mínimo 6 caracteres');return false}
