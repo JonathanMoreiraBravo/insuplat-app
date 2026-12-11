@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Insuplat · Sistema agrícola</title>
+<meta name="claude:search" content="Aplicación de gestión agrícola con dos módulos, palma y plátano: control de actividades diarias, producción y ventas, matriz de costos, compras, inventario y bodega. Ingreso por cédula y clave con usuarios por rol y un panel para revisar lo que registran los responsables de campo. Similar a un ERP agrícola o sistema de finca.">
+<meta name="theme-color" content="#1f4d2b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: herramienta de trabajo de finca, clara y sobria, pensada para el celular del campo y el escritorio de la oficina.
+   IDEA: la libreta de campo del mayordomo convertida en app: cada finca es una pestaña de color.
+   PICTURE: el panel de inicio con cifras grandes y barras por finca; en campo, el formulario es la imagen.
+   COLOUR and TYPE: verde palma #1f4d2b dominante, amarillo plátano #e8b622 para la finca de plátano, rojo tierra para alertas; Figtree.
+   LAYOUT: barra lateral con las dos fincas y sus seis módulos; en móvil se pliega en un menú superior. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f3ee,#121612);--panel:light-dark(#ffffff,#1b211c);--ink:light-dark(#18201a,#e9eee8);--mute:light-dark(#5d6a60,#9aa79c);
+--line:light-dark(#dfe2da,#2c352e);--palma:#1f4d2b;--palma2:light-dark(#e3efe5,#20352a);--plat:#b8860b;--plat2:light-dark(#fbf1cf,#3a3118);
+--acc:light-dark(#1f4d2b,#7fc28f);--warn:#b3401f;--ok:#2e7d4f;--side:light-dark(#1f4d2b,#0d140f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;width:100%;font-size:16px}
+textarea{min-height:70px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{cursor:pointer;border:0;border-radius:8px;padding:10px 16px;min-height:44px;font-weight:600;background:var(--line);color:var(--ink)}
+button.pri{background:var(--palma);color:#fff}button.pl{background:var(--plat);color:#fff}
+button.ghost{background:transparent;border:1px solid var(--line)}button.sm{min-height:34px;padding:5px 10px;font-size:14px}
+button.del{background:transparent;color:var(--warn);border:1px solid var(--line)}
+label{display:block;font-size:13px;color:var(--mute);font-weight:600}label>input,label>select,label>textarea{margin-top:4px;color:var(--ink)}
+h1{font-size:30px;line-height:1.1;margin:0 0 4px;font-weight:800;text-wrap:balance}h2{font-size:20px;margin:0 0 10px}h3{font-size:16px;margin:0 0 8px}
+.mute{color:var(--mute)}.small{font-size:13px}
+/* login */
+#login{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+#login .art{background:var(--palma);color:#fff;padding:48px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+#login .art svg{position:absolute;right:-40px;bottom:-20px;width:min(520px,90%);height:auto;opacity:.95}
+#login .art h1{font-size:44px;position:relative}#login .art p{max-width:30ch;opacity:.85;position:relative}
+#login form{align-self:center;justify-self:center;width:min(380px,90vw);display:grid;gap:14px;padding:32px 0}
+@media(max-width:760px){#login{grid-template-columns:1fr}#login .art{min-height:250px;padding:28px}#login .art h1{font-size:32px}}
+/* shell */
+#app{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+#side{background:var(--side);color:#e8efe9;padding:16px 10px;position:sticky;top:0;height:100vh;overflow-y:auto}
+#side .brand{font-weight:800;font-size:20px;padding:4px 10px 14px}#side .brand small{display:block;font-weight:500;font-size:12px;opacity:.7}
+#side a{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;padding:9px 10px;border-radius:8px;font-size:15px}
+#side a:hover{background:#ffffff14}#side a.on{background:#ffffff26;font-weight:700}
+#side .grp{margin:14px 10px 4px;font-size:12px;font-weight:700;opacity:.65;display:flex;gap:6px;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}.dp{background:#6fbf73}.dy{background:#e8b622}
+#side .me{margin-top:18px;border-top:1px solid #ffffff22;padding:12px 10px;font-size:13px}
+#main{padding:22px clamp(14px,3vw,36px) 60px}
+#top{display:none}
+@media(max-width:900px){#app{grid-template-columns:1fr}#side{position:fixed;inset:0 25% 0 0;z-index:30;transform:translateX(-105%);transition:transform .2s;height:100%}
+#side.open{transform:none;box-shadow:0 0 0 100vmax #0006}#top{display:flex;align-items:center;gap:10px;background:var(--side);color:#fff;padding:8px 12px;position:sticky;top:0;z-index:20}
+#top button{background:#ffffff22;color:#fff}}
+@media(prefers-reduced-motion:reduce){#side{transition:none}}
+.head{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+.tag{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px}
+.t-palma{background:var(--palma2);color:light-dark(#1f4d2b,#a9dbb2)}.t-platano{background:var(--plat2);color:light-dark(#7a5806,#f0cf6a)}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tabs button{background:transparent;border-radius:8px 8px 0 0;color:var(--mute)}.tabs button.on{color:var(--ink);box-shadow:inset 0 -3px 0 var(--acc)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.grid{display:grid;gap:12px}.g2{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.fgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}.fgrid .w2{grid-column:span 2}.fgrid .wf{grid-column:1/-1}
+@media(max-width:420px){.fgrid .w2{grid-column:1/-1}}
+.kpi b{display:block;font-size:clamp(22px,3vw,30px);font-weight:800;line-height:1.15;white-space:nowrap}.kpi span{font-size:13px;color:var(--mute)}
+.bar{display:flex;align-items:center;gap:8px;font-size:14px;margin:4px 0}.bar i{display:block;height:14px;border-radius:4px;background:var(--palma)}.bar .lb{width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar .v{white-space:nowrap;margin-left:auto;padding-left:6px}
+.bar.y i{background:var(--plat)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:12px}.filters label{flex:1 1 140px;max-width:220px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--panel)}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:700;white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tfoot td{font-weight:800;border-top:2px solid var(--line)}
+tr.clk{cursor:pointer}tr.clk:hover td{background:light-dark(#f1f5ef,#222b24)}
+.st{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.s-Pendiente{background:light-dark(#fff1d6,#3d3016);color:light-dark(#8a5a00,#f3c76a)}.s-Revisado{background:light-dark(#dff1e4,#1d3a26);color:var(--ok)}.s-Observado{background:light-dark(#fbe2da,#40231b);color:var(--warn)}
+.tw{max-height:62vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:8px;font-size:14px}
+dialog{border:0;border-radius:14px;padding:0;background:var(--panel);color:var(--ink);width:min(860px,96vw);max-height:92vh}
+dialog::backdrop{background:#0008}dialog .dh{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+dialog .db{padding:18px}dialog .df{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--panel);flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow:auto;padding:4px}
+.chips label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:6px 12px;color:var(--ink);font-weight:500;font-size:14px;cursor:pointer}
+.chips input{width:auto;min-height:0;margin:0}.chips label:has(input:checked){background:var(--palma2);border-color:var(--acc)}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#18201a;color:#fff;padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
+#toast.on{opacity:1}
+.note{border-left:4px solid var(--plat);background:var(--plat2);padding:10px 14px;border-radius:6px;font-size:14px;margin-bottom:14px}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+@media(max-width:600px){h1{font-size:24px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+@media print{#side,#top,.noprint{display:none!important}#app{display:block}body{background:#fff}}
+</style>
+</head>
+<body>
+<div id="login">
+  <div class="art">
+    <div><div class="tag" style="background:#ffffff22;color:#fff">Importadora y Exportadora Insuplat</div>
+    <h1>Sistema agrícola<br>Palma y Plátano</h1>
+    <p>Las Golondrinas y Quinindé: actividades, producción, costos, compras e inventario en un solo lugar.</p></div>
+    <svg viewBox="0 0 400 300" aria-hidden="true">
+      <defs><linearGradient id="hl" x1="0" x2="1"><stop offset="0" stop-color="#9fd6a3"/><stop offset="1" stop-color="#3f8f4f"/></linearGradient>
+      <linearGradient id="bn" x1="0" x2="1"><stop offset="0" stop-color="#f6d65a"/><stop offset="1" stop-color="#c9941a"/></linearGradient></defs>
+      <ellipse cx="200" cy="290" rx="220" ry="26" fill="#173a20"/>
+      <path d="M120 290 C118 220 128 160 138 110" stroke="#7a5a32" stroke-width="12" fill="none" stroke-linecap="round"/>
+      <g fill="url(#hl)"><path d="M138 110 C100 90 60 100 30 140 C75 118 105 118 138 112Z"/><path d="M138 110 C150 70 190 50 240 60 C195 70 165 88 140 112Z"/>
+      <path d="M138 110 C110 60 80 40 40 40 C85 60 110 82 136 112Z"/><path d="M138 110 C180 100 220 120 245 160 C205 135 175 125 140 114Z"/><path d="M138 110 C135 70 145 30 170 5 C155 45 150 80 141 112Z"/></g>
+      <circle cx="132" cy="122" r="12" fill="#c2471f"/><circle cx="146" cy="124" r="10" fill="#a83a17"/>
+      <path d="M300 290 L300 150" stroke="#5f7d3a" stroke-width="16" stroke-linecap="round"/>
+      <g fill="#4f9a55"><path d="M300 155 C330 110 380 100 400 110 C370 125 335 140 302 160Z"/><path d="M300 155 C270 105 225 95 200 110 C235 120 270 138 298 160Z"/><path d="M300 150 C310 100 300 60 285 30 C320 70 318 110 304 152Z"/></g>
+      <g fill="url(#bn)"><path d="M300 170 q-28 10 -30 40 q14 -22 32 -26Z"/><path d="M302 178 q-20 18 -14 44 q6 -24 20 -34Z"/><path d="M304 172 q22 14 20 42 q-8 -22 -24 -30Z"/></g>
+    </svg>
+  </div>
+  <form id="lf" autocomplete="on">
+    <div><h2 style="font-size:26px">Ingresar</h2><p class="mute small" style="margin:0">Use su número de cédula y la clave asignada.</p></div>
+    <label>Cédula<input id="lc" inputmode="numeric" autocomplete="username" required maxlength="13"></label>
+    <label>Clave<input id="lp" type="password" autocomplete="current-password" required></label>
+    <button class="pri" type="submit">Entrar</button>
+    <p id="lerr" class="small" style="color:var(--warn);min-height:1.2em;margin:0"></p>
+    <details class="small mute" id="demoinfo"><summary>Versión de prueba: usuarios iniciales</summary><div id="demousers"></div></details>
+  </form>
+</div>
+<div id="app" hidden>
+  <nav id="side"></nav>
+  <div><div id="top"><button id="mb" aria-label="Menú">☰</button><b>Insuplat</b></div><main id="main"></main></div>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast"></div>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=t&&t.tHead?t.tHead.rows[0].cells[i]?.textContent||'':''}}).observe(document,{childList:true,subtree:true})</script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
