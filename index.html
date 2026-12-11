@@ -98,9 +98,13 @@ dialog .db{padding:18px}dialog .df{display:flex;gap:8px;justify-content:flex-end
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 @media(max-width:600px){h1{font-size:24px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
 @media print{#side,#top,.noprint{display:none!important}#app{display:block}body{background:#fff}}
+#cargando{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:var(--bg,#f3f1ea);z-index:50;font-weight:600}
+html.ses #cargando{display:flex}html.ses #login{display:none}
 </style>
+<script>try{if(localStorage.getItem('insuplat_sesion'))document.documentElement.classList.add('ses')}catch(e){}</script>
 </head>
 <body>
+<div id="cargando"><b>Insuplat</b><span class="mute">Cargando su información…</span></div>
 <div id="login">
   <div class="art">
     <div><div class="tag" style="background:#ffffff22;color:#fff">Importadora y Exportadora Insuplat</div>
@@ -123,7 +127,7 @@ dialog .db{padding:18px}dialog .df{display:flex;gap:8px;justify-content:flex-end
     <div><h2 style="font-size:26px">Ingresar</h2><p class="mute small" style="margin:0">Use su número de cédula y la clave asignada.</p></div>
     <label>Cédula<input id="lc" inputmode="numeric" autocomplete="username" required maxlength="13"></label>
     <label>Clave<input id="lp" type="password" autocomplete="current-password" required></label>
-    <button class="pri" type="submit">Entrar</button>
+    <button class="pri" type="submit" id="lbtn">Entrar</button>
     <p id="lerr" class="small" style="color:var(--warn);min-height:1.2em;margin:0"></p>
     <details class="small mute" id="demoinfo"><summary>Versión de prueba: usuarios iniciales</summary><div id="demousers"></div></details>
   </form>

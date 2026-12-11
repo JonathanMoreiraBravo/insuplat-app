@@ -79,7 +79,8 @@ const SB={tok:null,
  h(){return {apikey:CFG.supabaseKey,Authorization:'Bearer '+CFG.supabaseKey,'x-insuplat-token':this.tok||'','Content-Type':'application/json','Accept-Profile':CFG.esquema,'Content-Profile':CFG.esquema,Prefer:'return=representation'}},
  async q(path,opt={}){const r=await fetch(CFG.supabaseUrl+'/rest/v1/'+path,{...opt,headers:this.h()});if(!r.ok)throw new Error(await r.text());return r.status===204?null:r.json()},
  async rpc(f,args){return this.q('rpc/'+f,{method:'POST',body:JSON.stringify(args||{})})},
- async login(ced,cl){this.tok=null;const j=await this.rpc('login',{p_cedula:ced,p_clave:cl});if(!j||!j.token)return false;this.tok=j.token;sessionStorage.setItem('insuplat_tok',JSON.stringify({t:j.token,ced}));return true}};
+ async login(ced,cl){this.tok=null;const j=await this.rpc('login',{p_cedula:ced,p_clave:cl});if(!j||!j.token)return false;this.tok=j.token;SES.set({t:j.token,ced});return true}};
+const SES={k:'insuplat_sesion',get(){try{return JSON.parse(localStorage.getItem(this.k))}catch(e){return null}},set(o){try{localStorage.setItem(this.k,JSON.stringify(o))}catch(e){}},del(){try{localStorage.removeItem(this.k)}catch(e){}document.documentElement.classList.remove('ses')}};
 const DB={
  async load(t){if(CFG.modo==='supabase'){let out=[],from=0;for(;;){const p=await SB.q(t+'?select=id,d&order=id',{headers:{Range:from+'-'+(from+999)}});out=out.concat(p.map(x=>({...x.d,id:x.id})));if(p.length<1000)break;from+=1000}S[t]=out}else S[t]=LS.get(t)||[];return S[t]},
  async add(t,row){row.id=row.id||uid();row.creadoEn=row.creadoEn||new Date().toISOString();row.creadoPor=row.creadoPor||ME?.nombre||'';
@@ -117,7 +118,8 @@ async function sembrar(){
 /* ============ UI genérica ============ */
 const dlg=$('#dlg');
 function modal(title,body,btns=[]){dlg.innerHTML=`<div class="dh"><h2 style="margin:0">${esc(title)}</h2><button class="ghost sm" data-x>Cerrar</button></div><div class="db">${body}</div><div class="df">${btns.map((b,i)=>`<button class="${b.c||''}" data-b="${i}">${esc(b.l)}</button>`).join('')}</div>`;
- dlg.querySelector('[data-x]').onclick=()=>dlg.close();btns.forEach((b,i)=>dlg.querySelector(`[data-b="${i}"]`).onclick=async()=>{try{if(await b.f()!==false)dlg.close()}catch(e){console.error(e);toast('Error: '+e.message)}});
+ dlg.querySelector('[data-x]').onclick=()=>dlg.close();let ocupado=false;btns.forEach((b,i)=>{const el=dlg.querySelector(`[data-b="${i}"]`);el.onclick=async()=>{if(ocupado)return;ocupado=true;const bs=[...dlg.querySelectorAll('.df button')];bs.forEach(x=>x.disabled=true);const txt=el.textContent;el.textContent='Guardando…';
+  let cerrar=false;try{cerrar=await b.f()!==false}catch(e){console.error(e);toast(/23505|duplicate key/i.test(e.message||'')?'Ya existe un registro igual (misma fecha, lote, actividad y trabajador). Corrija ese registro con «Actualizar».':'Error: '+e.message)}finally{ocupado=false;if(el.isConnected){el.textContent=txt;bs.forEach(x=>x.disabled=false)}}if(cerrar&&dlg.querySelector('.df')?.contains(el))dlg.close()}});
  if(!dlg.open)dlg.showModal();return dlg}
 function confirmar(msg,fn){modal('Confirmar',`<p>${esc(msg)}</p>`,[{l:'Cancelar',c:'ghost',f:()=>{}},{l:'Sí, continuar',c:'pri',f:fn}])}
 const opts=(a,v)=>a.map(o=>`<option ${String(o)===String(v??'')?'selected':''}>${esc(o)}</option>`).join('');
@@ -174,14 +176,17 @@ function go(){const rs=rutas();let h=location.hash.slice(1);if(!rs.find(r=>r[0]=
 addEventListener('hashchange',go);$('#mb').onclick=()=>$('#side').classList.toggle('open');
 
 /* ============ sesión ============ */
-async function entrar(e){e.preventDefault();const ced=$('#lc').value.trim(),cl=$('#lp').value;$('#lerr').textContent='';
+let ENTRANDO=false;
+async function entrar(e){e.preventDefault();if(ENTRANDO)return;const ced=$('#lc').value.trim(),cl=$('#lp').value;$('#lerr').textContent='';
+ const lb=$('#lbtn');ENTRANDO=true;lb.disabled=true;lb.textContent='Entrando…';
  try{if(CFG.modo==='supabase'){if(!await SB.login(ced,cl)){$('#lerr').textContent='Cédula o clave incorrecta.';return}await cargarTodo();ME=S.usuarios.find(u=>u.cedula===ced)}
  else{await cargarTodo();const u=S.usuarios.find(u=>u.cedula===ced);if(!u||u.clave!==await hashClave(ced,cl)){$('#lerr').textContent='Cédula o clave incorrecta.';return}ME=u}
  if(!ME||ME.activo===false){$('#lerr').textContent='Usuario inactivo. Consulte con la asistente de producción.';ME=null;return}
- sessionStorage.setItem('insuplat_ses',ME.id);iniciar()}catch(err){console.error(err);$('#lerr').textContent='No se pudo conectar: '+err.message}}
+ if(CFG.modo!=='supabase')SES.set({id:ME.id});iniciar()}catch(err){console.error(err);$('#lerr').textContent='No se pudo conectar: '+err.message}
+ finally{ENTRANDO=false;lb.disabled=false;lb.textContent='Entrar'}}
 async function cargarTodo(){for(const t of TABLAS)await DB.load(t)}
 function iniciar(){$('#login').hidden=true;$('#app').hidden=false;$('#lp').value='';if(ME.cambiarClave)cambiarClave(true);go()}
-function salir(){if(CFG.modo==='supabase'&&SB.tok)SB.rpc('salir').catch(()=>{});sessionStorage.removeItem('insuplat_ses');sessionStorage.removeItem('insuplat_tok');ME=null;SB.tok=null;$('#app').hidden=true;$('#login').hidden=false;history.replaceState(null,'',location.pathname)}
+function salir(){if(CFG.modo==='supabase'&&SB.tok)SB.rpc('salir').catch(()=>{});SES.del();ME=null;SB.tok=null;$('#app').hidden=true;$('#login').hidden=false;history.replaceState(null,'',location.pathname)}
 function cambiarClave(oblig){modal(oblig?'Cree su clave personal':'Cambiar clave',`${oblig?'<p class="note">Es su primer ingreso con la clave temporal. Cree una clave personal de al menos 6 caracteres.</p>':''}<div class="fgrid">${CFG.modo==='supabase'?`<label class="wf">Clave actual${oblig?' (la temporal)':''}<input type="password" id="c0" autocomplete="current-password"></label>`:''}<label>Nueva clave<input type="password" id="c1" autocomplete="new-password"></label><label>Repetir clave<input type="password" id="c2" autocomplete="new-password"></label></div>`,[{l:'Guardar clave',c:'pri',f:async()=>{const a=$('#c1').value,b=$('#c2').value;if(a.length<6||a!==b){toast(a!==b?'Las claves no coinciden':'Mínimo 6 caracteres');return false}
  if(CFG.modo==='supabase'){let ok=false;try{ok=await SB.rpc('cambiar_clave',{p_actual:$('#c0').value,p_nueva:a})}catch(e){}if(ok!==true){toast('Clave actual incorrecta o no se pudo cambiar');return false}ME.cambiarClave=false}
  else await DB.upd('usuarios',ME.id,{clave:await hashClave(ME.cedula,a),cambiarClave:false});toast('Clave actualizada')}}])}
@@ -209,7 +214,7 @@ function vInicio(m){const mes=PAN.mes;const meses=uniq([today().slice(0,7),...S.
 /* ============ ACTIVIDADES ============ */
 const estado=e=>`<span class="st s-${esc(e||'Pendiente')}">${esc(e||'Pendiente')}</span>`;
 function colsAct(conFinca){return [{k:'fecha',l:'Fecha',f:fdate},...(conFinca?[{k:'finca',l:'Finca',f:v=>FINCAS[v]?.n}]:[]),{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'lote',l:'Lote'},{k:'trabajador',l:'Trabajador'},{k:'actividad',l:'Actividad'},{k:'jornal',l:'Jornal',n:1,s:1},{k:'precio',l:'Precio',n:1,f:money},{k:'bono',l:'Bono',n:1,s:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'cant',l:'Cant.',n:1},{k:'rend',l:'Rendimiento'},{l:'Material',v:r=>r.material&&r.material!=='Ninguno'?nf(r.cantMat)+' '+(r.medida&&r.medida!=='Ninguno'?r.medida+' ':'')+r.material:''},{k:'obs',l:'Observaciones'},{l:'Estado',h:r=>estado(r.estado)+(r.nota?`<div class="small mute">${esc(r.nota)}</div>`:'')},{k:'creadoPor',l:'Registró'}]}
-function formAct(f,id,re){const c=CAT(f),r=id?S.actividades.find(a=>a.id===id):{fecha:today(),sub:c.subfincas[0],jornal:1,bono:0,rend:'Ninguno',medida:'Ninguno',material:'Ninguno',cantMat:0,cant:0};
+function formAct(f,id,re){const ids={};const c=CAT(f),r=id?S.actividades.find(a=>a.id===id):{fecha:today(),sub:c.subfincas[0],jornal:1,bono:0,rend:'Ninguno',medida:'Ninguno',material:'Ninguno',cantMat:0,cant:0};
  const mio=!id||r.creadoPor===ME.nombre;const puede=can('act',f,true)&&(esAsis()||ME.rol==='admin_platano'||(mio&&r.estado!=='Revisado'));
  const defs=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'sub',l:'Finca / sector',t:'sel',o:c.subfincas,blank:false},{k:'lote',l:'Lote',t:'sel',o:c.lotes},{k:'actividad',l:'Actividad',t:'dl',o:c.actividades,w:'w2'},
   ...(id?[{k:'trabajador',l:'Trabajador',t:'dl',o:c.trabajadores,w:'w2'}]:[]),{k:'jornal',l:'Jornal (días)',t:'num'},{k:'precio',l:'Precio ($ por jornal)',t:'num'},{k:'bono',l:'Bono ($)',t:'num'},{k:'_total',l:'Total $',t:'calc'},
@@ -222,15 +227,46 @@ function formAct(f,id,re){const c=CAT(f),r=id?S.actividades.find(a=>a.id===id):{
  else if(puede)B.push({l:id?'Guardar cambios':'Guardar registro',c:f==='palma'?'pri':'pl',f:async()=>{const o=calcAct(leer(dlg,defs));if(!o.fecha||!o.actividad){toast('Fecha y actividad son obligatorias');return false}
   if(id){await DB.upd('actividades',id,{...o,estado:esAsis()?r.estado:'Pendiente'});toast('Cambios guardados')}
   else{const ws=$$('#wch input:checked').map(x=>x.value);if(!ws.length){toast('Elija al menos un trabajador');return false}
-   await DB.addMany('actividades',ws.map(w=>({...o,finca:f,trabajador:w,estado:esAsis()?'Revisado':'Pendiente'})));toast(ws.length+' registro(s) guardado(s)')}re()}});
+   toast(await guardarActs(f,o,ws,ids))}re()}});
  modal((id?'Actividad':'Nueva actividad')+' · '+FINCAS[f].n,`${!puede&&id?'<p class="note">Solo lectura: este registro ya fue revisado o pertenece a otro usuario.</p>':''}<div class="fgrid">${defs.map(d=>F(d,r[d.k])).join('')}</div>${chips}${rev}`,B);
  const upd=()=>{const o=leer(dlg,defs);$('#f__total').value=money(o.jornal*o.precio+o.bono)};dlg.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',upd));upd();
  if(!id)$('#wq').oninput=e=>{const q=e.target.value.toLowerCase();$$('#wch label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q))}}
+// Clave de un registro: misma finca, fecha, lote, actividad y trabajador = el mismo registro (no se duplica, se actualiza).
+const normA=v=>String(v??'').trim().toLowerCase();
+const claveAct=a=>[a.finca,a.fecha,a.lote||'',normA(a.actividad),normA(a.trabajador)].join('|');
+const esDupl=e=>/23505|duplicate key|unique/i.test(e?.message||'');
+async function guardarActs(f,o,ws,ids){
+ if(CFG.modo==='supabase')await DB.load('actividades'); // traer lo último de la base antes de decidir
+ let nuevos=0,act=0,omit=0;const add=[];
+ for(const w of ws){const fila={...o,finca:f,trabajador:w},k=claveAct(fila);
+  const ex=S.actividades.find(a=>a.finca===f&&a.creadoPor!=='Histórico Excel'&&claveAct(a)===k)||(ids[w]&&S.actividades.find(a=>a.id===ids[w]));
+  if(ex){const puede=esAsis()||ME.rol==='admin_platano'||(ex.creadoPor===ME.nombre&&ex.estado!=='Revisado');
+   if(!puede){omit++;continue}
+   await DB.upd('actividades',ex.id,{...fila,estado:esAsis()?ex.estado:'Pendiente'});act++}
+  else{ids[w]=ids[w]||uid();add.push({...fila,id:ids[w],estado:esAsis()?'Revisado':'Pendiente'})}}
+ for(const row of add){try{await DB.add('actividades',row);nuevos++}
+  catch(e){if(!esDupl(e))throw e; // ya estaba en la base (doble clic o reintento): se actualiza en vez de duplicar
+   await DB.load('actividades');const ex=S.actividades.find(a=>a.id===row.id||(a.creadoPor!=='Histórico Excel'&&claveAct(a)===claveAct(row)));
+   if(ex){const{id:_,...resto}=row;await DB.upd('actividades',ex.id,resto);act++}}}
+ return [nuevos?nuevos+' registro(s) nuevo(s)':'',act?act+' registro(s) ya existía(n) y se actualizaron':'',omit?omit+' no se cambiaron porque ya fueron revisados o son de otro usuario':''].filter(Boolean).join(' · ')||'Sin cambios'}
+// «Actualizar»: elegir un registro ya guardado y corregirlo (modifica el mismo registro, no crea otro).
+async function elegirActualizar(f,re){
+ if(CFG.modo==='supabase'){try{await DB.load('actividades')}catch(e){toast('No se pudo traer lo último de la base')}}
+ const editable=a=>a.finca===f&&(esAsis()||ME.rol==='admin_platano'||(a.creadoPor===ME.nombre&&a.estado!=='Revisado'));
+ const E=S.actividades.filter(editable);const mias=E.filter(a=>a.creadoPor!=='Histórico Excel');
+ const fechas=uniq((mias.length?mias:E).map(a=>a.fecha)).sort().reverse();
+ re();
+ if(!fechas.length){toast('No tiene registros que pueda actualizar');return}
+ const pinta=fe=>{const L=E.filter(a=>a.fecha===fe).sort((a,b)=>(a.trabajador||'').localeCompare(b.trabajador||''));
+  $('#alist').innerHTML=L.length?L.map(a=>`<button class="ghost" data-id="${esc(a.id)}" style="display:block;width:100%;text-align:left;margin:4px 0"><b>${esc(a.trabajador)}</b> · ${esc(a.actividad)} · Lote ${esc(a.lote||'-')} · ${nf(a.jornal)} jornal · ${money(a.total)} ${estado(a.estado)}</button>`).join(''):'<p class="mute">No hay registros en esa fecha.</p>';
+  $$('#alist [data-id]').forEach(b=>b.onclick=()=>formAct(f,b.dataset.id,re))};
+ modal('Actualizar actividad · '+FINCAS[f].n,`<p class="note">Elija el registro que quiere corregir. Los cambios se guardan sobre el mismo registro, sin duplicarlo.</p><label>Fecha<input type="date" id="afe" value="${fechas[0]}"></label><div id="alist" style="margin-top:10px"></div>`,[]);
+ $('#afe').onchange=e=>pinta(e.target.value);pinta(fechas[0])}
 const calcAct=o=>({...o,total:r2(o.jornal*o.precio+o.bono)});
 function vAct(m,f){const k='act'+f;TAB[k]=TAB[k]||'reg';const c=CAT(f);
  const re=()=>vAct(m,f);const A=S.actividades.filter(a=>a.finca===f);
  const resp=ME.rol.startsWith('resp_');
- m.innerHTML=cab(f,'act',`${can('act',f,true)?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nueva actividad</button>`:''}<button class="ghost" id="exp">Exportar</button>`)+
+ m.innerHTML=cab(f,'act',`${can('act',f,true)?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nueva actividad</button><button class="ghost" id="actu">Actualizar</button>`:''}<button class="ghost" id="exp">Exportar</button>`)+
  (resp?`<p class="mute" style="margin-top:-6px">Lo que registre aquí lo revisa la asistente de producción. Puede corregir sus registros mientras estén pendientes u observados.</p>`:'')+
  tabs([['reg','Registro diario'],['trab','Resumen por trabajador'],['actv','Resumen por actividad'],['mat','Rendimiento y materiales'],...(esAsis()?[]:[])],TAB[k])+filtroHTML(k,[{k:'lote',l:'Lote',o:c.lotes},{k:'trabajador',l:'Trabajador',o:uniq(A.map(a=>a.trabajador)).sort()},{k:'actividad',l:'Actividad',o:uniq(A.map(a=>a.actividad)).sort()},{k:'estado',l:'Estado',o:['Pendiente','Observado','Revisado']},...(resp?[{k:'creadoPor',l:'Registrado por',o:uniq(A.map(a=>a.creadoPor))}]:[])])+'<div id="out"></div>';
  const R=aplicaFiltro(A,k,['lote','trabajador','actividad','estado','creadoPor']);const out=$('#out');let cols=colsAct(false),rows=R;
@@ -241,7 +277,7 @@ function vAct(m,f){const k='act'+f;TAB[k]=TAB[k]||'reg';const c=CAT(f);
  else{const r1=pivot(R.filter(a=>a.cant>0),a=>a.actividad+' · '+a.rend,{cant:a=>a.cant}),r2_=pivot(R.filter(a=>a.cantMat>0&&a.material!=='Ninguno'),a=>a.material+(a.medida&&a.medida!=='Ninguno'?' ('+a.medida+')':''),{cant:a=>a.cantMat});
   rows=r2_;cols=[{k:'k',l:'Material'},{k:'n',l:'Registros',n:1},{k:'cant',l:'Cantidad usada',n:1}];
   out.innerHTML=`<div class="grid g2"><div><h3>Rendimiento por actividad</h3>${tabla([{k:'k',l:'Actividad · unidad'},{k:'n',l:'Registros',n:1},{k:'cant',l:'Cantidad',n:1}],r1.sort((a,b)=>b.cant-a.cant),{foot:false})}</div><div><h3>Materiales usados</h3>${tabla(cols,r2_.sort((a,b)=>b.cant-a.cant),{foot:false})}</div></div>`}
- bindTabs(m,t=>{TAB[k]=t;re()});bindFiltro(m,k,re);const n=$('#nuevo');if(n)n.onclick=()=>formAct(f,null,re);$('#exp').onclick=()=>exportar(cols,rows,'Actividades '+FINCAS[f].n)}
+ bindTabs(m,t=>{TAB[k]=t;re()});bindFiltro(m,k,re);const n=$('#nuevo');if(n)n.onclick=()=>formAct(f,null,re);const ac=$('#actu');if(ac)ac.onclick=async()=>{ac.disabled=true;ac.textContent='Cargando…';try{await elegirActualizar(f,re)}finally{ac.disabled=false;ac.textContent='Actualizar'}};$('#exp').onclick=()=>exportar(cols,rows,'Actividades '+FINCAS[f].n)}
 
 function vRevision(m){const k='rev';FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',estado:'Pendiente'};const re=()=>vRevision(m);
  const A=S.actividades;const R=aplicaFiltro(A,k,['finca','estado','creadoPor']);const pend=f=>A.filter(a=>a.finca===f&&a.estado==='Pendiente').length;
@@ -454,7 +490,11 @@ function vCatalogos(m){const re=()=>vCatalogos(m);TAB.cat=TAB.cat||'palma';const
 (async()=>{
  $('#lf').onsubmit=entrar;
  if(CFG.modo!=='supabase'){await sembrar();$('#demousers').innerHTML=`<p>Cédulas provisionales (la asistente las cambia por las reales en «Usuarios»). Clave temporal: <b>${CLAVE0}</b></p><ul style="padding-left:18px;margin:0">${USU0.map((u,i)=>`<li>${'000000000'+(i+1)} · ${esc(u[0])} (${esc(u[1])})</li>`).join('')}</ul>`}else $('#demoinfo').hidden=true;
- const sid=sessionStorage.getItem('insuplat_ses');
- try{if(sid){if(CFG.modo==='supabase'){const t=JSON.parse(sessionStorage.getItem('insuplat_tok')||'null');if(t)SB.tok=t.t;else return}await cargarTodo();ME=S.usuarios.find(u=>u.id===sid);if(ME&&ME.activo!==false){$('#login').hidden=true;$('#app').hidden=false;go()}}}catch(e){console.error(e)}
+ // Mantener la sesión al refrescar la página: se guarda en este navegador hasta que el usuario pulse «Salir» o la sesión venza.
+ const ses=SES.get();
+ if(ses){try{if(CFG.modo==='supabase')SB.tok=ses.t;await cargarTodo();ME=(S.usuarios||[]).find(u=>CFG.modo==='supabase'?u.cedula===ses.ced:u.id===ses.id);
+  if(ME&&ME.activo!==false){$('#login').hidden=true;$('#app').hidden=false;go()}else{ME=null;SB.tok=null;SES.del();$('#lerr').textContent='Su sesión terminó. Ingrese de nuevo.'}}
+  catch(e){console.error(e);ME=null;SB.tok=null;SES.del();$('#lerr').textContent='No se pudo conectar. Revise su internet e ingrese de nuevo.'}}
+ document.documentElement.classList.remove('ses');
 })();
 }
