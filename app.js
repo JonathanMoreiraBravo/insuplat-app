@@ -170,7 +170,7 @@ function menu(cur){const rs=rutas();let h=`<div class="brand">Insuplat<small>Sis
  h+=`<div class="me"><b>${esc(ME.nombre)}</b><br><span style="opacity:.75">${esc(ROLES[ME.rol])}</span><div class="row" style="margin-top:10px"><button class="sm" id="bclave" style="background:#ffffff22;color:#fff">Cambiar clave</button><button class="sm" id="bsalir" style="background:#ffffff22;color:#fff">Salir</button></div>${CFG.modo!=='supabase'?'<p class="small" style="opacity:.7">Versión de prueba: los datos se guardan solo en este navegador.</p>':''}</div>`;
  $('#side').innerHTML=h;$('#bsalir').onclick=salir;$('#bclave').onclick=()=>cambiarClave(false)}
 function go(){const rs=rutas();let h=location.hash.slice(1);if(!rs.find(r=>r[0]===h))h=rs[0]?.[0];if(!h)return;menu(h);$('#side').classList.remove('open');
- const m=$('#main');window.scrollTo(0,0);
+ const m=$('#main');m.dataset.finca=h.startsWith('platano')?'platano':h.startsWith('palma')?'palma':'';window.scrollTo(0,0);
  if(h==='inicio')return vInicio(m);if(h==='revision')return vRevision(m);if(h==='usuarios')return vUsuarios(m);if(h==='catalogos')return vCatalogos(m);
  const [f,mod]=h.split('-');({act:vAct,prod:f==='palma'?vProdPalma:vProdPlat,costos:vCostos,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
 addEventListener('hashchange',go);$('#mb').onclick=()=>$('#side').classList.toggle('open');
