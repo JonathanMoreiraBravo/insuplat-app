@@ -55,7 +55,7 @@ general:{categorias:['Insumos','Materiales','Herramientas','Equipos','Repuestos'
  motivosIngreso:['Compra','Ajuste de inventario','Devolución de área','Devolución de proveedor','Donación','Producción','Reingreso','Reposición','Sobrante de inventario','Transferencia interna','Otros'],
  motivosEgreso:['Consumo interno','Entrega a finca','Producción','Transferencia','Devolución','Venta','Baja','Otros']}};
 const FINCAS={palma:{n:'Palma',lugar:'Las Golondrinas',bodega:'Bodega Golondrinas',cls:'t-palma',dot:'dp'},platano:{n:'Plátano',lugar:'Quinindé',bodega:'Bodega Quinindé',cls:'t-platano',dot:'dy'}};
-const MODS={act:'Control de actividades diarias',prod:'Producción y ventas',costos:'Matriz de costo de producción',compras:'Compras',inv:'Inventario',bodega:'Bodega'};
+const MODS={act:'Control de actividades diarias',jenf:'Control de jornales de enfunde',jres:'Resumen de jornales enfunde',prod:'Producción y ventas',costos:'Matriz de costo de producción',compras:'Compras',inv:'Inventario',bodega:'Bodega'};
 
 /* ============ roles y permisos ============ */
 const ROLES={asistente:'Asistente de producción (acceso total)',resp_palma:'Responsable de cultivo · Palma',resp_platano:'Responsable de cultivo · Plátano',gerente:'Gerente',contadora:'Contadora',admin_platano:'Administrador finca Plátano',presidenta:'Presidenta'};
@@ -72,7 +72,7 @@ const esAsis=()=>ME?.rol==='asistente';
 
 /* ============ capa de datos ============ */
 const CFG=window.INSUPLAT_CONFIG||{modo:'local'};
-const TABLAS=['usuarios','catalogos','actividades','prod_palma','cosecha','cintas','ventas_pl','caja','costos','lotes','compras','productos','movs'];
+const TABLAS=['usuarios','catalogos','actividades','jornales_enf','prod_palma','cosecha','cintas','ventas_pl','caja','costos','lotes','compras','productos','movs'];
 const S={};let ME=null;
 const LS={get(k){try{return JSON.parse(localStorage.getItem('insuplat_v1_'+k))}catch(e){return null}},set(k,v){try{localStorage.setItem('insuplat_v1_'+k,JSON.stringify(v));return true}catch(e){toast('No se pudo guardar en este navegador');return false}}};
 const SB={tok:null,
@@ -112,7 +112,7 @@ async function sembrar(){
  LS.set('lotes',[...['1','2','3','4'].map(l=>({id:uid(),finca:'palma',sub:'Finca Palma',lote:l,plantas:0,has:0})),...d.lotes_platano.map(a=>({id:uid(),finca:'platano',sub:a[0],lote:a[1],plantas:a[2],has:a[3]}))]);
  LS.set('productos',d.maestro.map(p=>({id:uid(),codigo:p.c,categoria:p.cat,producto:p.p,descripcion:p.d,unidad:p.u,minimo:0,estado:'Activo'})));
  LS.set('movs',d.ingresos.map(m=>({id:uid(),tipo:'Ingreso',fecha:m.f,codigo:m.c,producto:m.p,bodega:m.ub,ndoc:m.doc,tercero:m.prov,cant:m.q,unidad:m.u,responsable:m.resp,motivo:m.mot,obs:m.obs,...H})));
- ['cosecha','cintas','ventas_pl','compras','catalogos'].forEach(t=>LS.set(t,[]));
+ ['cosecha','cintas','ventas_pl','compras','catalogos','jornales_enf'].forEach(t=>LS.set(t,[]));
 }
 
 /* ============ UI genérica ============ */
@@ -162,7 +162,7 @@ function cab(finca,mod,botones=''){const F_=FINCAS[finca];return `<div class="he
 function rutas(){const r=[];if(!ME)return r;
  if(!ME.rol.startsWith('resp_'))r.push(['inicio','Panel general']);
  if(esAsis())r.push(['revision','Revisión de actividades']);
- for(const f of ['palma','platano'])for(const m in MODS)if(can(m,f,false))r.push([f+'-'+m,MODS[m],f]);
+ for(const f of ['palma','platano'])for(const m in MODS){if(JENF_MODS.includes(m)){if(f==='platano'&&esAsis())r.push([f+'-'+m,MODS[m],f]);continue}if(can(m,f,false))r.push([f+'-'+m,MODS[m],f])}
  if(esAsis())r.push(['usuarios','Usuarios'],['catalogos','Catálogos']);return r}
 function menu(cur){const rs=rutas();let h=`<div class="brand">Insuplat<small>Sistema agrícola 2026</small></div>`;let g='';
  rs.forEach(([k,l,f])=>{if(f&&f!==g){g=f;h+=`<div class="grp"><span class="dot ${FINCAS[f].dot}"></span>Finca ${FINCAS[f].n} · ${FINCAS[f].lugar}</div>`}else if(!f&&g){g='';h+='<div class="grp">Administración</div>'}
@@ -172,7 +172,7 @@ function menu(cur){const rs=rutas();let h=`<div class="brand">Insuplat<small>Sis
 function go(){const rs=rutas();let h=location.hash.slice(1);if(!rs.find(r=>r[0]===h))h=rs[0]?.[0];if(!h)return;menu(h);$('#side').classList.remove('open');
  const m=$('#main');m.dataset.finca=h.startsWith('platano')?'platano':h.startsWith('palma')?'palma':'';window.scrollTo(0,0);
  if(h==='inicio')return vInicio(m);if(h==='revision')return vRevision(m);if(h==='usuarios')return vUsuarios(m);if(h==='catalogos')return vCatalogos(m);
- const [f,mod]=h.split('-');({act:vAct,prod:f==='palma'?vProdPalma:vProdPlat,costos:vCostos,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
+ const [f,mod]=h.split('-');({act:vAct,jenf:vJEnf,jres:vJRes,prod:f==='palma'?vProdPalma:vProdPlat,costos:vCostos,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
 addEventListener('hashchange',go);$('#mb').onclick=()=>$('#side').classList.toggle('open');
 
 /* ============ sesión ============ */
@@ -333,6 +333,62 @@ function vRevision(m){const k='rev';FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',estad
  const out=$('#out');out.innerHTML=(R.some(a=>a.estado==='Pendiente')?`<div class="row" style="margin-bottom:8px"><button class="sm ghost" id="revall">Marcar ${R.filter(a=>a.estado==='Pendiente').length} pendientes filtrados como revisados</button></div>`:'')+tabla(colsAct(true),R,{click:1,page:FIL[k].page||0,rowCls:clsPar});
  bindTabla(out,id=>formAct(A.find(a=>a.id===id).finca,id,re),p=>{FIL[k].page=p;re()});bindFiltro(m,k,re);
  const ra=$('#revall');if(ra)ra.onclick=()=>confirmar('¿Marcar como revisados los pendientes filtrados?',async()=>{for(const a of R.filter(a=>a.estado==='Pendiente'))await DB.upd('actividades',a.id,{estado:'Revisado',revisadoPor:ME.nombre});toast('Listo');re()})}
+
+/* ============ JORNALES DE ENFUNDE (Finca Plátano) ============ */
+// Lo histórico viene de la hoja «JORNALES ENFUNDE» del Excel (tabla jornales_enf). Los registros nuevos de la
+// actividad 7.4 (Enfundando) que traen pago se suman solos, salvo que ya exista uno igual ingresado aquí.
+const JENF_MODS=['jenf','jres'];
+const JENF_DET=['Enfunde de plátano y corbatines','Enfunde de plátano, corbatines y protectores','Anticipo'];
+const colorDe=a=>{const c=cintaDe(a).replace(/^cinta\s*/i,'').trim();return c?c[0].toUpperCase()+c.slice(1).toLowerCase():'Ninguno'};
+const claveJE=r=>[r.fecha,r.lote,normA(r.trabajador||''),normA(r.color||'')].join('|');
+function jornalesEnf(){
+ const J=(S.jornales_enf||[]).map(r=>({...r,origen:r.creadoPor==='Histórico Excel'?'Excel':'Manual'}));const ya=new Set(J.map(claveJE));
+ const A=S.actividades.filter(a=>a.finca==='platano'&&esEnfunde(a)&&a.creadoPor!=='Histórico Excel'&&num(a.total)&&!esTodo(a.trabajador)).map(a=>{const cant=racimosDe(a)||num(a.jornal);
+  return {id:'act:'+a.id,actId:a.id,origen:'Actividades',fecha:a.fecha,sub:a.sub,lote:a.lote,trabajador:a.trabajador,tipo:'Ingresos',detalle:'Enfunde de plátano, corbatines y protectores',color:colorDe(a),cant,precio:cant?Math.round(num(a.total)/cant*1e4)/1e4:num(a.precio),total:num(a.total),estado:a.estado,creadoPor:a.creadoPor,creadoEn:a.creadoEn}}).filter(r=>!ya.has(claveJE(r)));
+ return [...J,...A].map(r=>({...r,mes:mesDe(r.fecha),sem:String(isoWeek(r.fecha))}))}
+const mesesDe=R=>uniq(R.map(r=>r.mes)).sort((a,b)=>MESES.indexOf(a)-MESES.indexOf(b));
+const semanasDe=R=>uniq(R.map(r=>r.sem)).sort((a,b)=>a-b);
+function vJEnf(m,f){const k='jenf';const c=CAT(f);const re=()=>vJEnf(m,f);const w=can('jenf',f,true);
+ const T=jornalesEnf();
+ const defs=[{k:'n',l:'N°',t:'num'},{k:'fecha',l:'Fecha',t:'date',req:1},{k:'sub',l:'Finca',t:'sel',o:c.subfincas,blank:false},{k:'lote',l:'Lote',t:'sel',o:c.lotes,req:1},{k:'trabajador',l:'Nombre trabajador',t:'dl',o:uniq([...T.map(r=>r.trabajador),...c.trabajadores.filter(t=>!esTodo(t))]),w:'w2',req:1},
+  {k:'tipo',l:'Tipo',t:'sel',o:['Ingresos','Descuentos'],blank:false},{k:'detalle',l:'Detalle',t:'dl',o:uniq([...JENF_DET,...T.map(r=>r.detalle)]),w:'w2'},{k:'color',l:'Color cinta',t:'sel',o:[...c.cintas,'Ninguno'],blank:false},
+  {k:'cant',l:'Cantidad',t:'num'},{k:'precio',l:'Precio ($)',t:'num'},{k:'_t',l:'Total $',t:'calc',fmt:o=>money(o.total)}];
+ const calc=o=>{if(o.tipo==='Descuentos'){o.cant=-Math.abs(o.cant||1);o.precio=Math.abs(o.precio)}o.total=r2(o.cant*o.precio);o.semana=isoWeek(o.fecha);return o};
+ const ult=(S.jornales_enf||[]).slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''))[0]||{};
+ const open=crud({tabla:'jornales_enf',finca:f,mod:'jenf',titulo:'Jornal de enfunde',defs,re,calc,nuevo:{sub:ult.sub||c.subfincas[0],tipo:'Ingresos',detalle:ult.detalle||JENF_DET[1],precio:ult.precio||'',color:'Ninguno',n:Math.max(0,...(S.jornales_enf||[]).map(r=>num(r.n)))+1}});
+ const abrir=id=>{const r=T.find(x=>x.id===id);if(r&&r.actId)return formAct(f,r.actId,re);open(id)};
+ m.innerHTML=cab(f,'jenf',`${w?'<button class="pl" id="nuevo">+ Nuevo registro</button>':''}<button class="ghost" id="exp">Exportar</button>`)+
+  `<p class="mute" style="margin-top:-6px">Pago por enfunde (cantidad × precio). Los anticipos van como «Descuentos»: ponga en Precio el valor del anticipo. Los registros nuevos de la actividad 7.4 (Enfundando) que traen pago aparecen aquí solos, marcados «Actividades»; se corrigen en Control de actividades diarias.</p>`+
+  filtroHTML(k,[{k:'mes',l:'Mes',o:mesesDe(T)},{k:'sem',l:'Semana',o:semanasDe(T)},{k:'sub',l:'Finca',o:c.subfincas},{k:'lote',l:'Lote',o:uniq(T.map(r=>r.lote)).sort()},{k:'trabajador',l:'Trabajador',o:uniq(T.map(r=>r.trabajador)).sort()},{k:'tipo',l:'Tipo',o:['Ingresos','Descuentos']},{k:'color',l:'Color cinta',o:uniq(T.map(r=>r.color)).sort()},{k:'origen',l:'Origen',o:['Excel','Manual','Actividades']}])+'<div id="kp"></div><div id="out"></div>';
+ const R=aplicaFiltro(T,k,['mes','sem','sub','lote','trabajador','tipo','color','origen']);
+ const ing=sum(R.filter(r=>r.tipo!=='Descuentos'),r=>r.total),des=sum(R.filter(r=>r.tipo==='Descuentos'),r=>r.total);
+ $('#kp').innerHTML=`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R.filter(r=>r.tipo!=='Descuentos'),r=>r.cant),0)}</b><span>Cantidad enfundada</span></div><div class="card kpi"><b>${money(ing)}</b><span>Ingresos</span></div><div class="card kpi"><b>${money(des)}</b><span>Descuentos (anticipos)</span></div><div class="card kpi"><b>${money(ing+des)}</b><span>Subtotal a pagar (filtrado)</span></div></div>`;
+ const cols=[{l:'N°',v:r=>r.n||'',f:v=>v||'–'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes'},{k:'sem',l:'Semana'},{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'trabajador',l:'Nombre trabajador'},{k:'tipo',l:'Tipo'},{k:'detalle',l:'Detalle'},{k:'color',l:'Color cinta'},
+  {k:'cant',l:'Cantidad',n:1,s:1,f:v=>nf(v,0)},{k:'precio',l:'Precio',n:1,f:v=>'$ '+nf(v,4)},{k:'total',l:'Total',n:1,s:1,f:money},{l:'Origen',v:r=>r.origen,h:r=>r.origen==='Actividades'?`Actividades<div class="small mute">${esc(r.creadoPor||'')} · ${esc(r.estado||'Pendiente')}</div>`:esc(r.origen)}];
+ const out=$('#out');out.className='jtab';out.innerHTML=tabla(cols,R,{click:1,page:FIL[k].page||0,rowCls:r=>r.tipo==='Descuentos'?'jdesc':r.origen==='Actividades'?'jact':''});
+ bindTabla(out,abrir,p=>{FIL[k].page=p;re()});bindFiltro(m,k,re);
+ const n=$('#nuevo');if(n)n.onclick=()=>open();
+ $('#exp').onclick=()=>exportar(cols.map(c=>c.l==='Origen'?{l:'Origen',k:'origen'}:c),R,'Jornales de enfunde')}
+// Resumen como la tabla dinámica del Excel: Tipo › Trabajador › Detalle › Fecha, y Finca › Lote › Color.
+function vJRes(m,f){const k='jres';FIL[k]=FIL[k]||{desde:'',hasta:'',q:''};const re=()=>vJRes(m,f);const T=jornalesEnf();
+ m.innerHTML=cab(f,'jres',`<button class="ghost" id="exp">Exportar</button>`)+
+  filtroHTML(k,[{k:'mes',l:'Mes',o:mesesDe(T)},{k:'sem',l:'Semana',o:semanasDe(T)},{k:'fecha',l:'Fecha',o:uniq(T.map(r=>r.fecha)).sort().reverse()},{k:'trabajador',l:'Trabajador',o:uniq(T.map(r=>r.trabajador)).sort()},{k:'tipo',l:'Tipo',o:['Ingresos','Descuentos']}])+'<div id="out"></div>';
+ m.querySelectorAll('[data-f="fecha"] option').forEach(o=>{if(o.value)o.textContent=fdate(o.value)});
+ const R=aplicaFiltro(T,k,['mes','sem','fecha','trabajador','tipo']);
+ const ord=(a,b)=>String(a).localeCompare(String(b),'es',{numeric:true});
+ const grupo=(rows,keys,lv,vals,out)=>{const g=new Map();rows.forEach(r=>{const x=keys[0](r);if(!g.has(x))g.set(x,[]);g.get(x).push(r)});
+  [...g.keys()].sort(keys[0].ord||ord).forEach(x=>{const L=g.get(x);out.push({lv,lbl:keys[0].lbl?keys[0].lbl(x):x,hoja:keys.length===1,...vals(L)});if(keys.length>1)grupo(L,keys.slice(1),lv+1,vals,out)});return out};
+ const fF=r=>r.fecha;fF.lbl=fdate;const fT=r=>r.tipo;fT.ord=(a,b)=>(a==='Descuentos')-(b==='Descuentos');
+ const v1=L=>({cant:sum(L,r=>r.cant),prom:L.length?sum(L,r=>r.precio)/L.length:0,total:sum(L,r=>r.total)});
+ const A=grupo(R,[fT,r=>r.trabajador,r=>r.detalle,fF],0,v1,[]);
+ const I=R.filter(r=>r.tipo!=='Descuentos');const B=grupo(I,[r=>r.sub,r=>r.lote,r=>r.color],0,L=>({cant:sum(L,r=>r.cant)}),[]);
+ const fila=(x,celdas)=>`<tr class="${x.lv===0?'pv0':x.hoja?'':'pv1'}"><td style="padding-left:${8+x.lv*16}px">${esc(x.lbl)}</td>${celdas}</tr>`;
+ const tg=v1(R),tb=sum(I,r=>r.cant);
+ const t1=A.length?`<div class="tw"><table><thead><tr><th>Detalle</th><th class="n">Suma de cantidad</th><th class="n">Promedio de precio</th><th class="n">Suma de total</th></tr></thead><tbody>${A.map(x=>fila(x,`<td class="n">${nf(x.cant,0)}</td><td class="n">$ ${nf(x.prom,2)}</td><td class="n">${money(x.total)}</td>`)).join('')}</tbody><tfoot><tr><td>Total general</td><td class="n">${nf(tg.cant,0)}</td><td class="n">$ ${nf(tg.prom,2)}</td><td class="n">${money(tg.total)}</td></tr></tfoot></table></div>`:'<div class="empty card">Sin registros para los filtros elegidos.</div>';
+ const t2=B.length?`<div class="tw"><table><thead><tr><th>Finca · lote · color</th><th class="n">Suma de cantidad</th></tr></thead><tbody>${B.map(x=>fila(x,`<td class="n">${nf(x.cant,0)}</td>`)).join('')}</tbody><tfoot><tr><td>Total general</td><td class="n">${nf(tb,0)}</td></tr></tfoot></table></div>`:'';
+ $('#out').innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start"><div><h3>Jornales por trabajador</h3>${t1}</div><div><h3>Cantidad enfundada por finca, lote y color</h3>${t2}</div></div>`;
+ bindFiltro(m,k,re);
+ $('#exp').onclick=()=>exportar([{l:'Detalle',v:x=>' '.repeat(x.lv*2)+x.lbl},{k:'cant',l:'Suma de cantidad',n:1},{k:'prom',l:'Promedio de precio',n:1},{k:'total',l:'Suma de total',n:1}],A,'Resumen jornales enfunde')}
 
 /* ============ CRUD genérico ============ */
 function crud({tabla:t,finca,mod,titulo,defs,cols,calc=o=>o,nuevo={},re,wmod}){
