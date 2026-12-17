@@ -55,7 +55,7 @@ general:{categorias:['Insumos','Materiales','Herramientas','Equipos','Repuestos'
  motivosIngreso:['Compra','Ajuste de inventario','Devolución de área','Devolución de proveedor','Donación','Producción','Reingreso','Reposición','Sobrante de inventario','Transferencia interna','Otros'],
  motivosEgreso:['Consumo interno','Entrega a finca','Producción','Transferencia','Devolución','Venta','Baja','Otros']}};
 const FINCAS={palma:{n:'Palma',lugar:'Las Golondrinas',bodega:'Bodega Golondrinas',cls:'t-palma',dot:'dp'},platano:{n:'Plátano',lugar:'Quinindé',bodega:'Bodega Quinindé',cls:'t-platano',dot:'dy'}};
-const MODS={act:'Control de actividades diarias',jenf:'Control de jornales de enfunde',jres:'Resumen de jornales enfunde',prod:'Producción y ventas',costos:'Matriz de costo de producción',compras:'Compras',inv:'Inventario',bodega:'Bodega'};
+const MODS={act:'Control de actividades diarias',pagos:'Pagos Actividades Palma',jenf:'Control de jornales de enfunde',jres:'Resumen de jornales enfunde',prod:'Producción y ventas',costos:'Matriz de costo de producción',compras:'Compras',inv:'Inventario',bodega:'Bodega'};
 
 /* ============ roles y permisos ============ */
 const ROLES={asistente:'Asistente de producción (acceso total)',resp_palma:'Responsable de cultivo · Palma',resp_platano:'Responsable de cultivo · Plátano',gerente:'Gerente',contadora:'Contadora',admin_platano:'Administrador finca Plátano',presidenta:'Presidenta'};
@@ -162,7 +162,7 @@ function cab(finca,mod,botones=''){const F_=FINCAS[finca];return `<div class="he
 function rutas(){const r=[];if(!ME)return r;
  if(!ME.rol.startsWith('resp_'))r.push(['inicio','Panel general']);
  if(esAsis())r.push(['revision','Revisión de actividades']);
- for(const f of ['palma','platano'])for(const m in MODS){if(JENF_MODS.includes(m)){if(f==='platano'&&esAsis())r.push([f+'-'+m,MODS[m],f]);continue}if(can(m,f,false))r.push([f+'-'+m,MODS[m],f])}
+ for(const f of ['palma','platano'])for(const m in MODS){if(m==='pagos'){if(f==='palma'&&can(m,f,false))r.push([f+'-'+m,MODS[m],f]);continue}if(JENF_MODS.includes(m)){if(f==='platano'&&esAsis())r.push([f+'-'+m,MODS[m],f]);continue}if(can(m,f,false))r.push([f+'-'+m,MODS[m],f])}
  if(esAsis())r.push(['usuarios','Usuarios'],['catalogos','Catálogos']);return r}
 function menu(cur){const rs=rutas();let h=`<div class="brand">Insuplat<small>Sistema agrícola 2026</small></div>`;let g='';
  rs.forEach(([k,l,f])=>{if(f&&f!==g){g=f;h+=`<div class="grp"><span class="dot ${FINCAS[f].dot}"></span>Finca ${FINCAS[f].n} · ${FINCAS[f].lugar}</div>`}else if(!f&&g){g='';h+='<div class="grp">Administración</div>'}
@@ -172,7 +172,7 @@ function menu(cur){const rs=rutas();let h=`<div class="brand">Insuplat<small>Sis
 function go(){const rs=rutas();let h=location.hash.slice(1);if(!rs.find(r=>r[0]===h))h=rs[0]?.[0];if(!h)return;menu(h);$('#side').classList.remove('open');
  const m=$('#main');m.dataset.finca=h.startsWith('platano')?'platano':h.startsWith('palma')?'palma':'';window.scrollTo(0,0);
  if(h==='inicio')return vInicio(m);if(h==='revision')return vRevision(m);if(h==='usuarios')return vUsuarios(m);if(h==='catalogos')return vCatalogos(m);
- const [f,mod]=h.split('-');({act:vAct,jenf:vJEnf,jres:vJRes,prod:f==='palma'?vProdPalma:vProdPlat,costos:vCostos,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
+ const [f,mod]=h.split('-');({act:vAct,pagos:vPagos,jenf:vJEnf,jres:vJRes,prod:f==='palma'?vProdPalma:vProdPlat,costos:vCostos,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
 addEventListener('hashchange',go);$('#mb').onclick=()=>$('#side').classList.toggle('open');
 
 /* ============ sesión ============ */
@@ -333,6 +333,50 @@ function vRevision(m){const k='rev';FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',estad
  const out=$('#out');out.innerHTML=(R.some(a=>a.estado==='Pendiente')?`<div class="row" style="margin-bottom:8px"><button class="sm ghost" id="revall">Marcar ${R.filter(a=>a.estado==='Pendiente').length} pendientes filtrados como revisados</button></div>`:'')+tabla(colsAct(true),R,{click:1,page:FIL[k].page||0,rowCls:clsPar});
  bindTabla(out,id=>formAct(A.find(a=>a.id===id).finca,id,re),p=>{FIL[k].page=p;re()});bindFiltro(m,k,re);
  const ra=$('#revall');if(ra)ra.onclick=()=>confirmar('¿Marcar como revisados los pendientes filtrados?',async()=>{for(const a of R.filter(a=>a.estado==='Pendiente'))await DB.upd('actividades',a.id,{estado:'Revisado',revisadoPor:ME.nombre});toast('Listo');re()})}
+
+/* ============ PAGOS ACTIVIDADES PALMA ============ */
+// Igual que la hoja «ACTIVIDADES» del Excel (tablas dinámicas sobre GOLONDRINAS): sale de Control de actividades
+// diarias de Palma, sin las filas «Todo el personal». Suma de jornal, promedio de precio, suma de bono y de total.
+const isoAnio=s=>{const d=pd(s);if(!d)return 0;const t=new Date(d);t.setDate(t.getDate()+3-((t.getDay()+6)%7));return t.getFullYear()};
+function vPagos(m,f){const k='pagos';const re=()=>vPagos(m,f);
+ const T=S.actividades.filter(a=>a.finca==='palma'&&a.fecha&&!esTodo(a.trabajador)).map(a=>{const w=isoWeek(a.fecha);return {...a,sem:String(w),sk:isoAnio(a.fecha)*100+w,mes:mesDe(a.fecha),dia:diaDe(a.fecha),loteT:a.lote?String(a.lote):'(sin lote)'}});
+ const SK=[...new Map(T.map(r=>[r.sk,r.sem])).entries()].sort((a,b)=>a[0]-b[0]);
+ const F_=FIL[k]||(FIL[k]={desde:'',hasta:'',q:'',vista:'trab'});
+ if(F_.sd===undefined){F_.sd=String(SK.length>1?SK[SK.length-2][0]:SK[0]?.[0]||'');F_.sh=String(SK[SK.length-1]?.[0]||'')}
+ const optSem=v=>`<option value="">Todas</option>`+SK.map(([x,w])=>`<option value="${x}"${String(x)===v?' selected':''}>${w}${String(x).slice(0,4)!==String(SK[SK.length-1][0]).slice(0,4)?' ('+String(x).slice(0,4)+')':''}</option>`).join('');
+ m.innerHTML=cab(f,'pagos',`<button class="ghost" id="exp">Exportar</button>`)+
+  `<p class="mute" style="margin-top:-6px">Resumen de pagos de las actividades registradas en Control de actividades diarias de Palma (no incluye las filas «Todo el personal»). Elija las semanas a pagar.</p>`+
+  `<div class="filters noprint"><label>Semana desde<select data-f="sd">${optSem(F_.sd)}</select></label><label>Semana hasta<select data-f="sh">${optSem(F_.sh)}</select></label>`+
+  [{k:'mes',l:'Mes',o:mesesDe(T)},{k:'fecha',l:'Fecha',o:uniq(T.map(r=>r.fecha)).sort().reverse()},{k:'trabajador',l:'Trabajador',o:uniq(T.map(r=>r.trabajador)).sort()},{k:'loteT',l:'Lote',o:uniq(T.map(r=>r.loteT)).sort((a,b)=>a.localeCompare(b,'es',{numeric:true}))},{k:'actividad',l:'Actividad',o:uniq(T.map(r=>r.actividad)).sort()}]
+   .map(e=>`<label>${esc(e.l)}<select data-f="${e.k}"><option value="">Todos</option>${opts(e.o,F_[e.k])}</select></label>`).join('')+`</div>`+
+  tabs([['trab','Por semana y trabajador'],['lote','Por semana y lote'],['dia','Por semana, día y actividad']],F_.vista)+'<div id="kp"></div><div id="out"></div>';
+ m.querySelectorAll('[data-f="fecha"] option').forEach(o=>{if(o.value)o.textContent=fdate(o.value)});
+ const R=T.filter(r=>(!F_.sd||r.sk>=+F_.sd)&&(!F_.sh||r.sk<=+F_.sh)&&['mes','fecha','trabajador','loteT','actividad'].every(c=>!F_[c]||String(r[c])===F_[c]));
+ const V=L=>({jornal:sum(L,r=>r.jornal),precio:L.length?sum(L,r=>r.precio)/L.length:0,bono:sum(L,r=>r.bono),total:sum(L,r=>r.total)});
+ const ord=(a,b)=>String(a).localeCompare(String(b),'es',{numeric:true});
+ const grupo=(rows,keys,lv,out)=>{const g=new Map();rows.forEach(r=>{const x=keys[0](r);if(!g.has(x))g.set(x,[]);g.get(x).push(r)});
+  [...g.keys()].sort(keys[0].ord||ord).forEach(x=>{const L=g.get(x);out.push({lv,lbl:keys[0].lbl?keys[0].lbl(x,L):x,hoja:keys.length===1,...V(L)});if(keys.length>1)grupo(L,keys.slice(1),lv+1,out)});return out};
+ const kS=r=>r.sk;kS.ord=(a,b)=>a-b;kS.lbl=(x,L)=>'Semana '+L[0].sem;
+ const kD=r=>r.fecha;kD.lbl=(x,L)=>L[0].dia+' '+fdate(x);
+ const keys={trab:[kS,r=>r.trabajador],lote:[kS,r=>r.sub||'Finca Palma',r=>r.loteT],dia:[kS,kD,r=>r.actividad]}[F_.vista]||[kS,r=>r.trabajador];
+ const A=grupo(R,keys,0,[]);const tg=V(R);
+ $('#kp').innerHTML=`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(tg.total)}</b><span>Total a pagar (filtrado)</span></div><div class="card kpi"><b>${nf(tg.jornal)}</b><span>Suma de jornal</span></div><div class="card kpi"><b>${money(tg.bono)}</b><span>Bonos</span></div><div class="card kpi"><b>${uniq(R.filter(r=>num(r.total)).map(r=>r.trabajador)).length}</b><span>Trabajadores con pago</span></div></div>`;
+ const fila=(x)=>`<tr class="${x.lv===0?'pv0':x.hoja?'':'pv1'}"><td style="padding-left:${8+x.lv*16}px">${esc(x.lbl)}</td><td class="n">${nf(x.jornal)}</td><td class="n">${money(x.precio)}</td><td class="n">${money(x.bono)}</td><td class="n">${money(x.total)}</td></tr>`;
+ const head=`<tr><th>Detalle</th><th class="n">Suma de jornal</th><th class="n">Promedio de precio</th><th class="n">Suma de bono</th><th class="n">Suma de total</th></tr>`;
+ const foot=`<tfoot><tr><td>Total general</td><td class="n">${nf(tg.jornal)}</td><td class="n">${money(tg.precio)}</td><td class="n">${money(tg.bono)}</td><td class="n">${money(tg.total)}</td></tr></tfoot>`;
+ const t1=A.length?`<div class="tw"><table><thead>${head}</thead><tbody>${A.map(fila).join('')}</tbody>${foot}</table></div>`:'<div class="empty card">Sin registros para los filtros elegidos.</div>';
+ let t2='';
+ if(F_.vista==='trab'||!F_.vista){ // trabajador × semana, como la segunda tabla dinámica del Excel
+  const sems=[...new Map(R.map(r=>[r.sk,r.sem])).entries()].sort((a,b)=>a[0]-b[0]);const trab=uniq(R.map(r=>r.trabajador)).sort(ord);
+  const met=[['jornal','Suma de jornal',v=>nf(v)],['precio','Promedio de precio',money],['bono','Suma de bono',money],['total','Suma de total',money]];
+  const celda=(L,mk,fm)=>L.length?fm(V(L)[mk]):'';
+  const filaT=(lbl,L,cls='')=>`<tr class="${cls}"><td>${esc(lbl)}</td>${met.map(([mk,,fm])=>sems.map(([sk])=>`<td class="n">${celda(L.filter(r=>r.sk===sk),mk,fm)}</td>`).join('')).join('')}${met.map(([mk,,fm])=>`<td class="n"><b>${celda(L,mk,fm)}</b></td>`).join('')}</tr>`;
+  if(R.length)t2=`<h3 style="margin-top:18px">Trabajador por semana</h3><div class="tw jtab"><table><thead><tr><th rowspan="2">Detalle</th>${met.map(([,l])=>`<th class="n" colspan="${sems.length}">${l}</th>`).join('')}${met.map(([,l])=>`<th class="n" rowspan="2">Total ${l.toLowerCase()}</th>`).join('')}</tr><tr>${met.map(()=>sems.map(([,w])=>`<th class="n">${w}</th>`).join('')).join('')}</tr></thead><tbody>${trab.map(t=>filaT(t,R.filter(r=>r.trabajador===t))).join('')}</tbody><tfoot>${filaT('Total general',R).replace('<tr class="">','<tr>')}</tfoot></table></div>`}
+ const tit={trab:'Por semana y trabajador',lote:'Por semana, finca y lote',dia:'Por semana, día y actividad'}[F_.vista]||'Por semana y trabajador';
+ $('#out').innerHTML=`<h3>${tit}</h3>${t1}${t2}`;
+ m.querySelectorAll('.filters [data-f]').forEach(e=>e.onchange=()=>{F_[e.dataset.f]=e.value;re()});
+ bindTabs(m,v=>{F_.vista=v;re()});
+ $('#exp').onclick=()=>exportar([{l:'Detalle',v:x=>' '.repeat(x.lv*2)+x.lbl},{k:'jornal',l:'Suma de jornal',n:1},{k:'precio',l:'Promedio de precio',n:1},{k:'bono',l:'Suma de bono',n:1},{k:'total',l:'Suma de total',n:1}],[...A,{lv:0,lbl:'Total general',...tg}],'Pagos actividades Palma '+tit)}
 
 /* ============ JORNALES DE ENFUNDE (Finca Plátano) ============ */
 // Lo histórico viene de la hoja «JORNALES ENFUNDE» del Excel (tabla jornales_enf). Los registros nuevos de la
