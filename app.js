@@ -156,13 +156,14 @@ function aplicaFiltro(rows,key,campos=[]){const f=FIL[key]||{};const q=(f.q||'')
 function tabs(list,cur,cb){return `<div class="tabs noprint">${list.map(([k,l])=>`<button data-tab="${k}" class="${k===cur?'on':''}">${esc(l)}</button>`).join('')}</div>`}
 function bindTabs(root,cb){root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>cb(b.dataset.tab))}
 const TAB={};
-function cab(finca,mod,botones=''){const F_=FINCAS[finca];return `<div class="head"><div><span class="tag ${F_.cls}"><span class="dot ${F_.dot}"></span>Finca ${esc(F_.n)} · ${esc(F_.lugar)}</span><h1>${esc(MODS[mod])}</h1></div><div class="row noprint">${botones}</div></div>`}
+const modNom=(f,m)=>f==='palma'&&m==='prod'?'REPORTE DE PRODUCCIÓN Y VENTA PALMA':MODS[m];
+function cab(finca,mod,botones=''){const F_=FINCAS[finca];return `<div class="head"><div><span class="tag ${F_.cls}"><span class="dot ${F_.dot}"></span>Finca ${esc(F_.n)} · ${esc(F_.lugar)}</span><h1>${esc(modNom(finca,mod))}</h1></div><div class="row noprint">${botones}</div></div>`}
 
 /* ============ navegación ============ */
 function rutas(){const r=[];if(!ME)return r;
  if(!ME.rol.startsWith('resp_'))r.push(['inicio','Panel general']);
  if(esAsis())r.push(['revision','Revisión de actividades']);
- for(const f of ['palma','platano'])for(const m in MODS){if(m==='pagos'){if(f==='palma'&&can(m,f,false))r.push([f+'-'+m,MODS[m],f]);continue}if(JENF_MODS.includes(m)){if(f==='platano'&&esAsis())r.push([f+'-'+m,MODS[m],f]);continue}if(can(m,f,false))r.push([f+'-'+m,MODS[m],f])}
+ for(const f of ['palma','platano'])for(const m in MODS){if(m==='pagos'){if(f==='palma'&&can(m,f,false))r.push([f+'-'+m,MODS[m],f]);continue}if(JENF_MODS.includes(m)){if(f==='platano'&&esAsis())r.push([f+'-'+m,MODS[m],f]);continue}if(can(m,f,false))r.push([f+'-'+m,modNom(f,m),f])}
  if(esAsis())r.push(['usuarios','Usuarios'],['catalogos','Catálogos']);return r}
 function menu(cur){const rs=rutas();let h=`<div class="brand">Insuplat<small>Sistema agrícola 2026</small></div>`;let g='';
  rs.forEach(([k,l,f])=>{if(f&&f!==g){g=f;h+=`<div class="grp"><span class="dot ${FINCAS[f].dot}"></span>Finca ${FINCAS[f].n} · ${FINCAS[f].lugar}</div>`}else if(!f&&g){g='';h+='<div class="grp">Administración</div>'}
@@ -447,29 +448,86 @@ function lista(m,{key,rows,cols,click,filtros=[],campos=[]}){const out=document.
  d.innerHTML=tabla(cols,R,{click:!!click,page:FIL[key].page||0});return {R,bind:re=>{bindFiltro(out,key,re);bindTabla(d,click||(()=>{}),p=>{FIL[key].page=p;re()})}}}
 
 /* ============ PRODUCCIÓN PALMA ============ */
-const pp=p=>({ton:num(p.kg)/1000,prom:p.racimos?num(p.kg)/num(p.racimos):0,fact:num(p.kg)/1000*num(p.precio),totV:num(p.tonVenta)*num(p.precioVenta),ret:num(p.tonVenta)*num(p.precioVenta)*.01,cobrar:num(p.tonVenta)*num(p.precioVenta)*.99,est:p.fechaPago?'Cobrado':p.factura?'Por cobrar':'Sin vender'});
-function cajaChica(m,f,re){const c=CAT(f);const defs=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'comprobante',l:'Forma / comprobante',t:'sel',o:c.comprobantes},{k:'nComp',l:'N° comprobante'},{k:'proveedor',l:'Proveedor / cliente',t:'dl',o:uniq(S.caja.map(x=>x.proveedor)),w:'w2'},{k:'detalle',l:'Detalle',w:'w2'},{k:'documento',l:'Documento',t:'sel',o:c.documentos},{k:'ingreso',l:'Ingreso $',t:'num'},{k:'egreso',l:'Egreso $',t:'num'},{k:'obs',l:'Observaciones',w:'w2'}];
- const C=S.caja.filter(x=>x.finca===f).sort((a,b)=>a.fecha.localeCompare(b.fecha)||(a.creadoEn||'').localeCompare(b.creadoEn||''));let s=0;C.forEach(x=>{s+=num(x.ingreso)-num(x.egreso);x._saldo=s});
- const cols=[{k:'fecha',l:'Fecha',f:fdate},{k:'comprobante',l:'Comprobante'},{k:'nComp',l:'N°'},{k:'proveedor',l:'Proveedor / cliente'},{k:'detalle',l:'Detalle'},{k:'documento',l:'Documento'},{k:'ingreso',l:'Ingreso',n:1,s:1,f:money},{k:'egreso',l:'Egreso',n:1,s:1,f:money},{k:'_saldo',l:'Saldo',n:1,f:money},{k:'obs',l:'Obs.'}];
+const pp=p=>({ton:num(p.kg)/1000,prom:p.racimos?num(p.kg)/num(p.racimos):0,fact:num(p.kg)/1000*num(p.precio),totV:num(p.tonVenta)*num(p.precioVenta),ret:num(p.tonVenta)*num(p.precioVenta)*.01,cobrar:num(p.tonVenta)*num(p.precioVenta)*.99,est:p.fechaPago?'Pagado':p.factura?'Pendiente de cobrar':'Sin vender'});
+// Semana como en Excel: =WEEKNUM(fecha;2) (semana de lunes a domingo; la semana 1 contiene el 1 de enero)
+const semXL=s=>{const d=pd(s);if(!d)return '';const j=new Date(d.getFullYear(),0,1);return Math.floor((Math.round((d-j)/864e5)+(j.getDay()+6)%7)/7)+1};
+const skXL=s=>{const d=pd(s);return d?d.getFullYear()*100+semXL(s):0};
+const estTag=e=>`<span class="st ${e==='Pagado'?'s-Revisado':e==='Pendiente de cobrar'?'s-Pendiente':'s-Observado'}">${esc(e)}</span>`;
+// Tabla dinámica (como las de Excel): grupos anidados con subtotales, filtros de página y total general
+function tablaDin(out,{key,rows,filtros,keys,meds,titulo,nota,kpis,re}){
+ const F_=FIL[key]||(FIL[key]={});filtros.forEach(x=>{if(F_[x.k]===undefined)F_[x.k]=x.def?x.def(rows):''});
+ const R=rows.filter(r=>filtros.every(x=>!F_[x.k]||String(r[x.k])===F_[x.k]));
+ const ord=(a,b)=>String(a).localeCompare(String(b),'es',{numeric:true});
+ const V=L=>Object.fromEntries(meds.map((m,i)=>[i,m.avg?(L.length?sum(L,m.v)/L.length:0):sum(L,m.v)]));
+ const grupo=(L0,ks,lv,acc)=>{const g=new Map();L0.forEach(r=>{const x=ks[0].v(r);if(!g.has(x))g.set(x,[]);g.get(x).push(r)});
+  [...g.keys()].sort(ks[0].ord||ord).forEach(x=>{const L=g.get(x);acc.push({lv,lbl:ks[0].lbl?ks[0].lbl(x):x,hoja:ks.length===1,...V(L)});if(ks.length>1)grupo(L,ks.slice(1),lv+1,acc)});return acc};
+ const A=grupo(R,keys,0,[]),tg=V(R);
+ const sel=x=>`<label>${esc(x.l)}<select data-f="${x.k}"><option value="">(Todas)</option>${x.o(rows).map(([v,t])=>`<option value="${esc(v)}"${String(v)===String(F_[x.k])?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+ const fm=(m,v)=>(m.f||nf)(v);
+ out.innerHTML=`<h2 class="tdin">${esc(titulo)}</h2>${nota?`<p class="mute small">${nota}</p>`:''}<div class="filters noprint">${filtros.map(sel).join('')}</div>${kpis?kpis(R):''}`+
+  (A.length?`<div class="tw"><table class="tdin"><thead><tr><th>${esc(keys.map(k=>k.l).join(' › '))}</th>${meds.map(m=>`<th class="n">${esc(m.l)}</th>`).join('')}</tr></thead><tbody>${A.map(x=>`<tr class="${x.lv===0&&keys.length>1?'pv0':x.hoja?'':'pv1'}"><td style="padding-left:${8+x.lv*18}px">${esc(x.lbl)}</td>${meds.map((m,i)=>`<td class="n">${fm(m,x[i])}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Total general</td>${meds.map((m,i)=>`<td class="n">${fm(m,tg[i])}</td>`).join('')}</tr></tfoot></table></div>`:'<div class="empty card">Sin registros para los filtros elegidos.</div>');
+ out.querySelectorAll('[data-f]').forEach(e=>e.onchange=()=>{F_[e.dataset.f]=e.value;re()});
+ return {cols:[{k:'det',l:keys.map(k=>k.l).join(' › ')},...meds.map((m,i)=>({k:i,l:m.l,n:1}))],rows:[...A.map(x=>({...x,det:'  '.repeat(x.lv)+x.lbl})),{det:'Total general',...tg}]}}
+const opSem=(k,sk)=>R=>{const m=new Map();R.forEach(r=>{if(r[sk])m.set(r[sk],r[k])});return [...m.entries()].sort((a,b)=>a[0]-b[0]).map(([s,w])=>[w,w])};
+const opMes=k=>R=>MESES.filter(x=>R.some(r=>r[k]===x)).map(x=>[x,x]);
+const opVal=(k,f)=>R=>uniq(R.map(r=>r[k]).filter(v=>v!==''&&v!=null)).sort((a,b)=>String(a).localeCompare(String(b),'es',{numeric:true})).map(v=>[v,f?f(v):v]);
+const ultSem=(k,sk)=>R=>{const L=R.filter(r=>r[sk]).sort((a,b)=>b[sk]-a[sk]);return L[0]?String(L[0][k]):''};
+function cajaChica(m,f,re){const c=CAT(f);const defs=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'comprobante',l:'Forma / comprobante',t:'sel',o:c.comprobantes},{k:'nComp',l:'N° comprobante'},{k:'proveedor',l:'Proveedor / cliente',t:'dl',o:uniq(S.caja.map(x=>x.proveedor)),w:'w2'},{k:'detalle',l:'Detalle',w:'w2'},{k:'documento',l:'Documento',t:'sel',o:c.documentos},{k:'ingreso',l:'Ingreso $',t:'num'},{k:'egreso',l:'Egreso $',t:'num'},{k:'_t',l:'Tipo',t:'calc',fmt:o=>tipoCaja(o)},{k:'obs',l:'Observaciones',w:'w2'}];
+ const C=S.caja.filter(x=>x.finca===f).sort((a,b)=>a.fecha.localeCompare(b.fecha)||(a.creadoEn||'').localeCompare(b.creadoEn||''));let s=0;C.forEach((x,i)=>{s+=num(x.ingreso)-num(x.egreso);x._saldo=s;x._n=i+1});
+ const cols=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{l:'Mes',v:r=>mesDe(r.fecha)},{l:'Semana',v:r=>semXL(r.fecha)},{k:'comprobante',l:'Comprobante'},{k:'nComp',l:'N° comprobante'},{k:'proveedor',l:'Proveedor'},{k:'detalle',l:'Detalle'},{k:'documento',l:'Documento'},{k:'ingreso',l:'Ingreso',n:1,s:1,f:money},{k:'egreso',l:'Egreso',n:1,s:1,f:money},{k:'_saldo',l:'Saldo',n:1,f:money},{l:'Tipo',v:r=>tipoCaja(r)},{k:'obs',l:'Observaciones'}];
  const head=document.createElement('div');head.innerHTML=`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(s)}</b><span>Saldo actual de caja chica</span></div><div class="card kpi"><b>${money(sum(C,x=>x.ingreso))}</b><span>Ingresos acumulados</span></div><div class="card kpi"><b>${money(sum(C,x=>x.egreso))}</b><span>Egresos acumulados</span></div></div>${can('caja',f,true)?`<button class="${f==='palma'?'pri':'pl'}" id="ncaja" style="margin-bottom:10px">+ Movimiento de caja</button>`:''}`;m.append(head);
  const open=crud({tabla:'caja',finca:f,mod:'prod',wmod:'caja',titulo:'Movimiento de caja chica',defs,re});
- const L=lista(m,{key:'caja'+f,rows:C,cols,click:open});L.bind(re);const b=$('#ncaja');if(b)b.onclick=()=>open();return {cols,rows:L.R}}
+ const key='caja'+f;const out=document.createElement('div');m.append(out);out.innerHTML=filtroHTML(key,[{k:'comprobante',l:'Comprobante',o:c.comprobantes||[]},{k:'documento',l:'Documento',o:c.documentos||[]}]);
+ const R=aplicaFiltro(C,key,['comprobante','documento']).sort((a,b)=>a._n-b._n);if(FIL[key].page===undefined)FIL[key].page=Math.max(0,Math.ceil(R.length/100)-1);
+ const d=document.createElement('div');out.append(d);d.innerHTML=tabla(cols,R,{click:true,page:FIL[key].page||0});bindFiltro(out,key,re);bindTabla(d,open,p=>{FIL[key].page=p;re()});
+ const b=$('#ncaja');if(b)b.onclick=()=>open();return {cols,rows:R}}
+// Tipo de movimiento: =SI(INGRESO>0;"Ingreso";SI(EGRESO>0;"Egreso"))
+const tipoCaja=x=>num(x.ingreso)>0?'Ingreso':num(x.egreso)>0?'Egreso':'';
+// Filas de la hoja PRODUCCIÓN Y VENTA con todas sus columnas calculadas
+function filasPV(){const P=[...S.prod_palma].sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||(a.creadoEn||'').localeCompare(b.creadoEn||''));
+ return P.map((p,i)=>{const x=pp(p);return {...p,_n:i+1,mes:mesDe(p.fecha),sem:semXL(p.fecha),sk:skXL(p.fecha),dia:diaDe(p.fecha),ton:x.ton,prom:x.prom,fact:x.fact,
+  mesV:mesDe(p.fechaVenta),semV:semXL(p.fechaVenta),skV:skXL(p.fechaVenta),diaV:diaDe(p.fechaVenta),totV:x.totV,ret:x.ret,cobrar:x.cobrar,est:x.est}})}
 function vProdPalma(m,f){const k='prodpalma';TAB[k]=TAB[k]||'pv';const c=CAT(f);const re=()=>vProdPalma(m,f);const w=can('prod',f,true);
- m.innerHTML=cab(f,'prod',`${w&&TAB[k]==='pv'?'<button class="pri" id="nuevo">+ Registro de producción</button>':''}<button class="ghost" id="exp">Exportar</button>`)+tabs([['pv','Producción y venta'],['cxc','Cuentas por cobrar'],['res','Resumen semanal'],['caja','Caja chica']],TAB[k]);
- const defs=[{k:'fecha',l:'Fecha de producción',t:'date',req:1},{k:'lote',l:'Lote',t:'sel',o:c.lotes.map(l=>'Lote '+l),req:1},{k:'kg',l:'Kg',t:'num'},{k:'racimos',l:'Racimos',t:'num'},{k:'precio',l:'Precio de venta ($/t)',t:'num'},{k:'responsable',l:'Responsable',t:'dl',o:['Ing. Ramiro Sanchez']},{k:'_f',l:'Valor a facturar',t:'calc',fmt:o=>money(pp(o).fact)},{k:'_p',l:'Peso prom. racimo (kg)',t:'calc',fmt:o=>nf(pp(o).prom)},
-  {k:'fechaVenta',l:'Fecha de venta',t:'date'},{k:'factura',l:'N° factura'},{k:'cliente',l:'Cliente',t:'dl',o:uniq([...c.clientes,...S.prod_palma.map(p=>p.cliente)]),w:'w2'},{k:'tonVenta',l:'Toneladas vendidas',t:'num'},{k:'precioVenta',l:'Precio / t',t:'num'},{k:'_v',l:'Valor a cobrar (−1%)',t:'calc',fmt:o=>money(pp(o).cobrar)},{k:'fechaPago',l:'Fecha de pago',t:'date'}];
- const open=crud({tabla:'prod_palma',finca:f,mod:'prod',titulo:'Producción y venta de palma',defs,re,nuevo:{responsable:'Ing. Ramiro Sanchez',precio:(S.prod_palma.slice(-1)[0]||{}).precio||''},calc:o=>({...o,tonVenta:o.tonVenta||(o.factura?o.kg/1000:0),precioVenta:o.precioVenta||(o.factura?o.precio:0)})});
- const P=S.prod_palma;let cols,rows;const out=document.createElement('div');m.append(out);
- if(TAB[k]==='pv'){cols=[{k:'fecha',l:'Fecha',f:fdate},{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'lote',l:'Lote'},{k:'kg',l:'Kg',n:1,s:1},{l:'Ton',v:r=>pp(r).ton,n:1,s:1},{k:'racimos',l:'Racimos',n:1,s:1},{l:'Kg/racimo',v:r=>pp(r).prom,n:1},{k:'precio',l:'$/t',n:1,f:money},{l:'Valor a facturar',v:r=>pp(r).fact,n:1,s:1,f:money},{k:'factura',l:'Factura'},{k:'cliente',l:'Cliente'},{l:'A cobrar',v:r=>pp(r).cobrar,n:1,s:1,f:money},{l:'Estado',v:r=>pp(r).est}];
-  const L=lista(out,{key:k,rows:P,cols,click:open,filtros:[{k:'lote',l:'Lote',o:c.lotes.map(l=>'Lote '+l)},{k:'cliente',l:'Cliente',o:uniq(P.map(p=>p.cliente))}],campos:['lote','cliente']});L.bind(re);rows=L.R}
- else if(TAB[k]==='cxc'){rows=P.filter(p=>p.factura&&!p.fechaPago);const g=pivot(rows,p=>p.cliente+'|'+p.factura,{t:p=>pp(p).totV,ret:p=>pp(p).ret,c:p=>pp(p).cobrar});
-  cols=[{l:'Cliente',v:r=>r.k.split('|')[0]},{l:'Factura',v:r=>r.k.split('|')[1]},{k:'t',l:'Total',n:1,s:1,f:money},{k:'ret',l:'Ret. 1%',n:1,s:1,f:money},{k:'c',l:'Valor a cobrar',n:1,s:1,f:money}];rows=g;
-  out.innerHTML=`<p class="mute">Facturas emitidas sin fecha de pago. Para marcar una como cobrada, abra el registro en «Producción y venta» y ponga la fecha de pago.</p>`+tabla(cols,g)}
- else if(TAB[k]==='res'){rows=pivot(P,p=>p.fecha.slice(0,4)+' · sem '+pad(isoWeek(p.fecha)),{kg:p=>p.kg,rac:p=>p.racimos,fact:p=>pp(p).fact,cob:p=>pp(p).cobrar}).sort((a,b)=>b.k.localeCompare(a.k));
-  cols=[{k:'k',l:'Semana'},{k:'n',l:'Días',n:1},{k:'kg',l:'Kg',n:1,s:1},{l:'Ton',v:r=>r.kg/1000,n:1,s:1},{k:'rac',l:'Racimos',n:1,s:1},{l:'Kg/racimo',v:r=>r.rac?r.kg/r.rac:0,n:1},{k:'fact',l:'Valor a facturar',n:1,s:1,f:money},{k:'cob',l:'Cobrado / por cobrar',n:1,s:1,f:money}];
-  out.innerHTML=`<div class="grid g2"><div>${tabla(cols,rows)}</div><div class="card"><h3>Toneladas por lote (todo el año)</h3>${barras(pivot(P,p=>p.lote,{t:p=>p.kg/1000}).sort((a,b)=>a.k.localeCompare(b.k)).map(x=>({l:x.k,v:x.t,f:v=>nf(v)+' t'})))}<h3 style="margin-top:16px">Ventas por cliente</h3>${barras(pivot(P.filter(p=>p.cliente),p=>p.cliente,{t:p=>pp(p).cobrar}).map(x=>({l:x.k,v:x.t,f:money})))}</div></div>`}
+ const btn=w&&TAB[k]==='pv'?'<button class="pri" id="nuevo">+ Registro de producción y venta</button>':'';
+ m.innerHTML=cab(f,'prod',`${btn}<button class="ghost" id="exp">Exportar</button>`)+tabs([['pv','Producción y venta'],['rp','Resumen producción'],['rv','Resumen venta'],['cxc','Resumen de cuentas x cobrar'],['caja','Caja chica'],['rcc','Resumen de caja chica']],TAB[k]);
+ const defs=[{k:'fecha',l:'Fecha de producción',t:'date',req:1},{k:'lote',l:'Lote',t:'sel',o:c.lotes.map(l=>'Lote '+l),req:1},{k:'kg',l:'Kg',t:'num'},{k:'racimos',l:'Racimos',t:'num'},{k:'_t',l:'Toneladas (Kg ÷ 1000)',t:'calc',fmt:o=>nf(pp(o).ton,3)},{k:'_p',l:'Peso promedio por racimo',t:'calc',fmt:o=>nf(pp(o).prom)},{k:'precio',l:'Precio de venta ($/t)',t:'num'},{k:'_f',l:'Valor a facturar (Ton × precio)',t:'calc',fmt:o=>money(pp(o).fact)},{k:'responsable',l:'Responsable',t:'dl',o:['Ing. Ramiro Sanchez'],w:'w2'},
+  {k:'fechaVenta',l:'Fecha de venta',t:'date'},{k:'factura',l:'N° factura'},{k:'cliente',l:'Cliente',t:'dl',o:uniq([...c.clientes,...S.prod_palma.map(p=>p.cliente)]),w:'w2'},{k:'tonVenta',l:'Ton vendidas (vacío = Ton producidas)',t:'num'},{k:'precioVenta',l:'Precio / ton (vacío = precio de venta)',t:'num'},{k:'_tv',l:'Total (Ton × precio)',t:'calc',fmt:o=>money(pp(vta(o)).totV)},{k:'_r',l:'Retención 1 %',t:'calc',fmt:o=>money(pp(vta(o)).ret)},{k:'_v',l:'Valor a cobrar (Total − ret.)',t:'calc',fmt:o=>money(pp(vta(o)).cobrar)},{k:'fechaPago',l:'Fecha de pago',t:'date'},{k:'_e',l:'Estado',t:'calc',fmt:o=>pp(vta(o)).est}];
+ const vta=o=>({...o,tonVenta:o.tonVenta||(o.factura?num(o.kg)/1000:0),precioVenta:o.precioVenta||(o.factura?o.precio:0)});
+ const open=crud({tabla:'prod_palma',finca:f,mod:'prod',titulo:'Producción y venta de palma',defs,re,nuevo:{responsable:'Ing. Ramiro Sanchez',precio:(S.prod_palma.slice(-1)[0]||{}).precio||''},calc:vta});
+ const P=filasPV();let cols,rows;const out=document.createElement('div');m.append(out);
+ const fFecha=(k,l)=>({k,l,o:opVal(k,fdate)});
+ if(TAB[k]==='pv'){const T=TAB[k];
+  cols=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes'},{k:'sem',l:'Semana'},{k:'dia',l:'Día'},{k:'lote',l:'Lote'},{k:'kg',l:'Kg',n:1,s:1,f:v=>nf(v,0)},{k:'ton',l:'Ton',n:1,s:1},{k:'racimos',l:'Racimos',n:1,s:1,f:v=>nf(v,0)},{k:'prom',l:'Peso promedio por racimo',n:1},{k:'precio',l:'Precio de venta',n:1,f:money},{k:'fact',l:'Valor a facturar',n:1,s:1,f:money},{k:'responsable',l:'Responsable'},
+   {k:'fechaVenta',l:'Fecha',f:fdate},{k:'mesV',l:'Mes'},{k:'semV',l:'Semana'},{k:'diaV',l:'Día'},{k:'factura',l:'Factura'},{k:'cliente',l:'Cliente'},{k:'tonVenta',l:'Ton',n:1,s:1},{k:'precioVenta',l:'Precio / ton',n:1,f:money},{k:'totV',l:'Total',n:1,s:1,f:money},{k:'ret',l:'Ret 1 %',n:1,s:1,f:money},{k:'cobrar',l:'Valor a cobrar',n:1,s:1,f:money},{k:'fechaPago',l:'Fecha de pago',f:fdate},{k:'est',l:'Estado',h:r=>estTag(r.est)}];
+  out.innerHTML=`<h2 class="tdin">Registro de producción y venta de palma ${esc((P.slice(-1)[0]?.fecha||today()).slice(0,4))}</h2>`+filtroHTML(k,[{k:'lote',l:'Lote',o:c.lotes.map(l=>'Lote '+l)},{k:'cliente',l:'Cliente',o:uniq(P.map(p=>p.cliente).filter(Boolean))},{k:'est',l:'Estado',o:['Pagado','Pendiente de cobrar','Sin vender']}]);
+  rows=aplicaFiltro(P,k,['lote','cliente','est']).sort((a,b)=>a._n-b._n);if(FIL[k].page===undefined)FIL[k].page=Math.max(0,Math.ceil(rows.length/100)-1);
+  const d=document.createElement('div');out.append(d);
+  d.innerHTML=tabla(cols,rows,{click:true,page:FIL[k].page||0,stack:false}).replace('<table class="">','<table class="pvt">').replace('<thead><tr>','<thead><tr class="grp"><th colspan="13" class="gp">PRODUCCIÓN DE PALMA</th><th colspan="13" class="gv">VENTA DE PALMA</th></tr><tr>');
+  bindFiltro(out,k,re);bindTabla(d,open,p=>{FIL[k].page=p;re()})}
+ else if(TAB[k]==='rp'){const x=tablaDin(out,{key:'rp',re,rows:P,titulo:'Resumen de producción de palma',
+   filtros:[{k:'responsable',l:'Responsable',o:opVal('responsable')},{k:'mes',l:'Mes',o:opMes('mes')},{k:'sem',l:'Semana',o:opSem('sem','sk'),def:ultSem('sem','sk')}],
+   keys:[{l:'Día de producción',v:r=>r.fecha,lbl:fdate},{l:'Lote',v:r=>r.lote}],
+   meds:[{l:'Suma de Kg',v:r=>r.kg,f:v=>nf(v,0)},{l:'Suma de Ton',v:r=>r.ton},{l:'Suma de racimos',v:r=>r.racimos,f:v=>nf(v,0)},{l:'Promedio de peso promedio por racimo',v:r=>r.prom,avg:1},{l:'Promedio de precio de venta',v:r=>r.precio,avg:1,f:money},{l:'Suma de valor a facturar',v:r=>r.fact,f:money},{l:'Suma de valor a cobrar',v:r=>r.cobrar,f:money}],
+   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R,r=>r.ton))} t</b><span>Toneladas producidas</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.racimos),0)}</b><span>Racimos</span></div><div class="card kpi"><b>${money(sum(R,r=>r.fact))}</b><span>Valor a facturar</span></div><div class="card kpi"><b>${money(sum(R,r=>r.cobrar))}</b><span>Valor a cobrar</span></div></div>`});cols=x.cols;rows=x.rows}
+ else if(TAB[k]==='rv'){const x=tablaDin(out,{key:'rv',re,rows:P.filter(r=>r.factura),titulo:'Resumen de venta de palma',
+   filtros:[{k:'mesV',l:'Mes',o:opMes('mesV')},{k:'semV',l:'Semana',o:opSem('semV','skV'),def:ultSem('semV','skV')}],
+   keys:[{l:'Clientes',v:r=>r.cliente||'(sin cliente)'},{l:'Fecha',v:r=>r.fechaVenta||'',lbl:x=>fdate(x)||'(sin fecha)'},{l:'Factura',v:r=>r.factura}],
+   meds:[{l:'Suma de Ton',v:r=>r.tonVenta},{l:'Promedio de precio / ton',v:r=>r.precioVenta,avg:1,f:money},{l:'Suma de total',v:r=>r.totV,f:money},{l:'Suma de ret 1 %',v:r=>r.ret,f:money},{l:'Suma de valor a cobrar',v:r=>r.cobrar,f:money}],
+   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R,r=>r.tonVenta))} t</b><span>Toneladas vendidas</span></div><div class="card kpi"><b>${uniq(R.map(r=>r.factura)).length}</b><span>Facturas</span></div><div class="card kpi"><b>${money(sum(R,r=>r.totV))}</b><span>Total facturado</span></div><div class="card kpi"><b>${money(sum(R,r=>r.cobrar))}</b><span>Valor a cobrar (−1 %)</span></div></div>`});cols=x.cols;rows=x.rows}
+ else if(TAB[k]==='cxc'){const x=tablaDin(out,{key:'cxc',re,rows:P.filter(r=>r.factura),titulo:'Resumen cuentas por cobrar palma',
+   nota:'Una factura pasa a «Pagado» cuando se registra su fecha de pago (abra el registro en «Producción y venta»).',
+   filtros:[{k:'mesV',l:'Mes',o:opMes('mesV')},{k:'semV',l:'Semana',o:opSem('semV','skV')},fFecha('fechaVenta','Fecha'),{k:'est',l:'Estado',o:()=>[['Pendiente de cobrar','Pendiente de cobrar'],['Pagado','Pagado']],def:()=>'Pendiente de cobrar'}],
+   keys:[{l:'Cliente',v:r=>r.cliente||'(sin cliente)'},{l:'Estado',v:r=>r.est},{l:'Factura',v:r=>r.factura}],
+   meds:[{l:'Suma de total',v:r=>r.totV,f:money},{l:'Suma de ret 1 %',v:r=>r.ret,f:money},{l:'Suma de valor a cobrar',v:r=>r.cobrar,f:money}],
+   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(sum(R.filter(r=>r.est!=='Pagado'),r=>r.cobrar))}</b><span>Pendiente de cobrar</span></div><div class="card kpi"><b>${money(sum(R.filter(r=>r.est==='Pagado'),r=>r.cobrar))}</b><span>Pagado</span></div><div class="card kpi"><b>${uniq(R.filter(r=>r.est!=='Pagado').map(r=>r.factura)).length}</b><span>Facturas pendientes</span></div></div>`});cols=x.cols;rows=x.rows}
+ else if(TAB[k]==='rcc'){const C=S.caja.filter(x=>x.finca===f).map(x=>({...x,mes:mesDe(x.fecha),sem:semXL(x.fecha),sk:skXL(x.fecha),tipo:tipoCaja(x)}));
+  const x=tablaDin(out,{key:'rcc'+f,re,rows:C,titulo:'Resumen caja chica',
+   filtros:[{k:'mes',l:'Mes',o:opMes('mes')},{k:'sem',l:'Semana',o:opSem('sem','sk')},fFecha('fecha','Fecha')],
+   keys:[{l:'Tipo',v:r=>r.tipo||'(sin valor)'},{l:'Proveedor',v:r=>r.proveedor||'(sin proveedor)'},{l:'Detalle',v:r=>r.detalle||'(sin detalle)'}],
+   meds:[{l:'Suma de ingreso',v:r=>r.ingreso,f:v=>num(v)?money(v):''},{l:'Suma de egreso',v:r=>r.egreso,f:v=>num(v)?money(v):''}],
+   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(sum(R,r=>r.ingreso))}</b><span>Ingresos</span></div><div class="card kpi"><b>${money(sum(R,r=>r.egreso))}</b><span>Egresos</span></div><div class="card kpi"><b>${money(sum(R,r=>r.ingreso)-sum(R,r=>r.egreso))}</b><span>Diferencia (ingresos − egresos)</span></div></div>`});cols=x.cols;rows=x.rows}
  else{const x=cajaChica(out,f,re);cols=x.cols;rows=x.rows}
- bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>open();$('#exp').onclick=()=>exportar(cols,rows,'Produccion palma '+TAB[k])}
+ bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>open();$('#exp').onclick=()=>exportar(cols,rows,'Produccion y venta palma '+TAB[k])}
 
 /* ============ PRODUCCIÓN PLÁTANO ============ */
 const CALS=[['exp','Exportación'],['seg','Segunda'],['jg','J. Grande'],['jp','J. Pequeño'],['desp','Desperdicio']];
