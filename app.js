@@ -55,7 +55,7 @@ general:{categorias:['Insumos','Materiales','Herramientas','Equipos','Repuestos'
  motivosIngreso:['Compra','Ajuste de inventario','Devolución de área','Devolución de proveedor','Donación','Producción','Reingreso','Reposición','Sobrante de inventario','Transferencia interna','Otros'],
  motivosEgreso:['Consumo interno','Entrega a finca','Producción','Transferencia','Devolución','Venta','Baja','Otros']}};
 const FINCAS={palma:{n:'Palma',lugar:'Las Golondrinas',bodega:'Bodega Golondrinas',cls:'t-palma',dot:'dp'},platano:{n:'Plátano',lugar:'Quinindé',bodega:'Bodega Quinindé',cls:'t-platano',dot:'dy'}};
-const MODS={act:'Control de actividades diarias',pagos:'Pagos Actividades Palma',jenf:'Control de jornales de enfunde',jres:'Resumen de jornales enfunde',prod:'Producción y ventas',costos:'Matriz de costo de producción',compras:'Compras',inv:'Inventario',bodega:'Bodega'};
+const MODS={act:'Control de actividades diarias',pagos:'Pagos Actividades Palma',jenf:'Control de jornales de enfunde',jres:'Resumen de jornales enfunde',prod:'Producción y ventas',polin:'Control de Polinización',costos:'Matriz de costo de producción',compras:'Compras',inv:'Inventario',bodega:'Bodega'};
 
 /* ============ roles y permisos ============ */
 const ROLES={asistente:'Asistente de producción (acceso total)',resp_palma:'Responsable de cultivo · Palma',resp_platano:'Responsable de cultivo · Plátano',gerente:'Gerente',contadora:'Contadora',admin_platano:'Administrador finca Plátano',presidenta:'Presidenta'};
@@ -72,7 +72,7 @@ const esAsis=()=>ME?.rol==='asistente';
 
 /* ============ capa de datos ============ */
 const CFG=window.INSUPLAT_CONFIG||{modo:'local'};
-const TABLAS=['usuarios','catalogos','actividades','jornales_enf','prod_palma','cosecha','cintas','ventas_pl','caja','costos','lotes','compras','productos','movs'];
+const TABLAS=['usuarios','catalogos','actividades','jornales_enf','prod_palma','polinizacion','cosecha','cintas','ventas_pl','caja','costos','lotes','compras','productos','movs'];
 const S={};let ME=null;
 const LS={get(k){try{return JSON.parse(localStorage.getItem('insuplat_v1_'+k))}catch(e){return null}},set(k,v){try{localStorage.setItem('insuplat_v1_'+k,JSON.stringify(v));return true}catch(e){toast('No se pudo guardar en este navegador');return false}}};
 const SB={tok:null,
@@ -112,7 +112,7 @@ async function sembrar(){
  LS.set('lotes',[...['1','2','3','4'].map(l=>({id:uid(),finca:'palma',sub:'Finca Palma',lote:l,plantas:0,has:0})),...d.lotes_platano.map(a=>({id:uid(),finca:'platano',sub:a[0],lote:a[1],plantas:a[2],has:a[3]}))]);
  LS.set('productos',d.maestro.map(p=>({id:uid(),codigo:p.c,categoria:p.cat,producto:p.p,descripcion:p.d,unidad:p.u,minimo:0,estado:'Activo'})));
  LS.set('movs',d.ingresos.map(m=>({id:uid(),tipo:'Ingreso',fecha:m.f,codigo:m.c,producto:m.p,bodega:m.ub,ndoc:m.doc,tercero:m.prov,cant:m.q,unidad:m.u,responsable:m.resp,motivo:m.mot,obs:m.obs,...H})));
- ['cosecha','cintas','ventas_pl','compras','catalogos','jornales_enf'].forEach(t=>LS.set(t,[]));
+ ['cosecha','cintas','ventas_pl','compras','catalogos','jornales_enf','polinizacion'].forEach(t=>LS.set(t,[]));
 }
 
 /* ============ UI genérica ============ */
@@ -163,7 +163,7 @@ function cab(finca,mod,botones=''){const F_=FINCAS[finca];return `<div class="he
 function rutas(){const r=[];if(!ME)return r;
  if(!ME.rol.startsWith('resp_'))r.push(['inicio','Panel general']);
  if(esAsis())r.push(['revision','Revisión de actividades']);
- for(const f of ['palma','platano'])for(const m in MODS){if(m==='pagos'){if(f==='palma'&&can(m,f,false))r.push([f+'-'+m,MODS[m],f]);continue}if(JENF_MODS.includes(m)){if(f==='platano'&&esAsis())r.push([f+'-'+m,MODS[m],f]);continue}if(can(m,f,false))r.push([f+'-'+m,modNom(f,m),f])}
+ for(const f of ['palma','platano'])for(const m in MODS){if(m==='pagos'||m==='polin'){if(f==='palma'&&can(m,f,false))r.push([f+'-'+m,MODS[m],f]);continue}if(JENF_MODS.includes(m)){if(f==='platano'&&esAsis())r.push([f+'-'+m,MODS[m],f]);continue}if(can(m,f,false))r.push([f+'-'+m,modNom(f,m),f])}
  if(esAsis())r.push(['usuarios','Usuarios'],['catalogos','Catálogos']);return r}
 function menu(cur){const rs=rutas();let h=`<div class="brand">Insuplat<small>Sistema agrícola 2026</small></div>`;let g='';
  rs.forEach(([k,l,f])=>{if(f&&f!==g){g=f;h+=`<div class="grp"><span class="dot ${FINCAS[f].dot}"></span>Finca ${FINCAS[f].n} · ${FINCAS[f].lugar}</div>`}else if(!f&&g){g='';h+='<div class="grp">Administración</div>'}
@@ -173,7 +173,7 @@ function menu(cur){const rs=rutas();let h=`<div class="brand">Insuplat<small>Sis
 function go(){const rs=rutas();let h=location.hash.slice(1);if(!rs.find(r=>r[0]===h))h=rs[0]?.[0];if(!h)return;menu(h);$('#side').classList.remove('open');
  const m=$('#main');m.dataset.finca=h.startsWith('platano')?'platano':h.startsWith('palma')?'palma':'';window.scrollTo(0,0);
  if(h==='inicio')return vInicio(m);if(h==='revision')return vRevision(m);if(h==='usuarios')return vUsuarios(m);if(h==='catalogos')return vCatalogos(m);
- const [f,mod]=h.split('-');({act:vAct,pagos:vPagos,jenf:vJEnf,jres:vJRes,prod:f==='palma'?vProdPalma:vProdPlat,costos:vCostos,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
+ const [f,mod]=h.split('-');({act:vAct,pagos:vPagos,polin:vPolin,jenf:vJEnf,jres:vJRes,prod:f==='palma'?vProdPalma:vProdPlat,costos:vCostos,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
 addEventListener('hashchange',go);$('#mb').onclick=()=>$('#side').classList.toggle('open');
 
 /* ============ sesión ============ */
@@ -531,6 +531,54 @@ function vProdPalma(m,f){const k='prodpalma';TAB[k]=TAB[k]||'pv';const c=CAT(f);
    kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(sum(R,r=>r.ingreso))}</b><span>Ingresos</span></div><div class="card kpi"><b>${money(sum(R,r=>r.egreso))}</b><span>Egresos</span></div><div class="card kpi"><b>${money(sum(R,r=>r.ingreso)-sum(R,r=>r.egreso))}</b><span>Diferencia (ingresos − egresos)</span></div></div>`});cols=x.cols;rows=x.rows}
  else{const x=cajaChica(out,f,re);cols=x.cols;rows=x.rows}
  bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>open();$('#exp').onclick=()=>exportar(cols,rows,'Produccion y venta palma '+TAB[k])}
+
+/* ============ CONTROL DE POLINIZACIÓN (PALMA) ============ */
+// Hoja «CONTROL POLINIZACIÓN» del Excel 10: fecha de corte =EDATE(fecha;6), semana =WEEKNUM(;2),
+// total racimos cortados = suma de CORTE 1..8, saldo = flores − total, estado =SI(saldo>0;"FALTANTE";"COMPLETO")
+const NCORTES=8;
+const edate=(s,n)=>{const d=pd(s);if(!d)return '';const y=d.getFullYear(),m=d.getMonth()+n,ult=new Date(y,m+1,0).getDate();const x=new Date(y,m,Math.min(d.getDate(),ult));return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())};
+const polCalc=o=>{const tot=Array.from({length:NCORTES},(_,i)=>num(o['c'+(i+1)])).reduce((a,b)=>a+b,0);const saldo=num(o.flores)-tot;const fc=edate(o.fecha,6);
+ return {...o,mes:mesDe(o.fecha),sem:semXL(o.fecha),sk:skXL(o.fecha),fCorte:fc,semCorte:semXL(fc),tot,saldo,est:saldo>0?'FALTANTE':'COMPLETO'}};
+const polTag=e=>`<span class="st ${e==='COMPLETO'?'s-Revisado':'s-Pendiente'}">${esc(e)}</span>`;
+function filasPol(){const P=(S.polinizacion||[]).slice().sort((a,b)=>num(a.n)-num(b.n)||(a.fecha||'').localeCompare(b.fecha||'')||(a.creadoEn||'').localeCompare(b.creadoEn||''));
+ return P.map((p,i)=>({...polCalc(p),_n:p.n||i+1}))}
+function vPolin(m,f){const k='polin';TAB[k]=TAB[k]||'reg';const c=CAT(f);const re=()=>vPolin(m,f);const w=can('polin',f,true);
+ const btn=w&&TAB[k]==='reg'?'<button class="pri" id="nuevo">+ Registro de polinización</button>':'';
+ m.innerHTML=cab(f,'polin',`${btn}<button class="ghost" id="exp">Exportar</button>`)+tabs([['reg','Control polinización'],['res','Resumen polinización'],['sem','Resumen por semana']],TAB[k]);
+ const P=filasPol();
+ // columnas de corte visibles: las usadas + 1 (mínimo 3), hasta 8
+ const usados=Math.max(0,...P.map(r=>{let u=0;for(let i=1;i<=NCORTES;i++)if(num(r['c'+i])||num(r['s'+i]))u=i;return u}));const K=Math.min(NCORTES,Math.max(3,usados+1));
+ const lotes=c.lotes.map(l=>'Lote '+l);
+ const defs=[{k:'n',l:'N°',t:'num'},{k:'fecha',l:'Fecha de polinización',t:'date',req:1},{k:'lote',l:'Lote',t:'sel',o:lotes,req:1},{k:'flores',l:'Flores polinizadas',t:'num',req:1},
+  {k:'_m',l:'Mes',t:'calc',fmt:o=>polCalc(o).mes},{k:'_s',l:'Semana',t:'calc',fmt:o=>polCalc(o).sem},{k:'_fc',l:'Fecha de corte (fecha + 6 meses)',t:'calc',fmt:o=>fdate(polCalc(o).fCorte)},{k:'_sc',l:'Semana de corte',t:'calc',fmt:o=>polCalc(o).semCorte},
+  ...Array.from({length:NCORTES},(_,i)=>[{k:'s'+(i+1),l:`Sem corte ${i+1}`,t:'num'},{k:'c'+(i+1),l:`Corte ${i+1} (racimos)`,t:'num'}]).flat(),
+  {k:'_t',l:'Total racimos cortados',t:'calc',fmt:o=>nf(polCalc(o).tot,0)},{k:'_sa',l:'Saldo (flores − cortados)',t:'calc',fmt:o=>nf(polCalc(o).saldo,0)},{k:'_e',l:'Estado',t:'calc',fmt:o=>polCalc(o).est}];
+ // guarda vacío (no 0) en semanas y cortes que no se llenaron, como en el Excel
+ const limpiar=o=>{for(let i=1;i<=NCORTES;i++)for(const x of ['s','c']){const e=dlg.querySelector(`[name="${x}${i}"]`);if(e&&e.value.trim()==='')delete o[x+i]}return o};
+ const open=crud({tabla:'polinizacion',finca:f,mod:'polin',titulo:'Control de polinización',defs,re,calc:limpiar,nuevo:{n:Math.max(0,...(S.polinizacion||[]).map(r=>num(r.n)))+1,lote:''}});
+ const out=document.createElement('div');m.append(out);let cols,rows;
+ const fFecha=(kk,l)=>({k:kk,l,o:opVal(kk,fdate)});
+ if(TAB[k]==='reg'){
+  cols=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes'},{k:'sem',l:'Semana'},{l:'Finca',v:()=>'Finca Palma'},{k:'lote',l:'Lote'},{k:'flores',l:'Flores polinizadas',n:1,s:1,f:v=>nf(v,0)},{k:'fCorte',l:'Fecha de corte',f:fdate},{k:'semCorte',l:'Semana de corte'},
+   ...Array.from({length:K},(_,i)=>[{l:'Sem',v:r=>r['s'+(i+1)]??''},{l:'Corte '+(i+1),n:1,s:1,v:r=>r['c'+(i+1)]??'',f:v=>v===''?'':nf(v,0)}]).flat(),
+   {k:'tot',l:'Total racimos cortados',n:1,s:1,f:v=>nf(v,0)},{k:'saldo',l:'Saldo',n:1,s:1,f:v=>nf(v,0)},{k:'est',l:'Estado',h:r=>polTag(r.est)}];
+  out.innerHTML=`<h2 class="tdin">Registro de control de polinización ${esc((P.slice(-1)[0]?.fecha||today()).slice(0,4))}</h2>`+filtroHTML(k,[{k:'lote',l:'Lote',o:lotes},{k:'mes',l:'Mes',o:MESES.filter(x=>P.some(r=>r.mes===x))},{k:'est',l:'Estado',o:['FALTANTE','COMPLETO']}]);
+  rows=aplicaFiltro(P,k,['lote','mes','est']).sort((a,b)=>num(a._n)-num(b._n));if(FIL[k].page===undefined)FIL[k].page=Math.max(0,Math.ceil(rows.length/100)-1);
+  const R=rows;const kp=document.createElement('div');kp.innerHTML=`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R,r=>r.flores),0)}</b><span>Flores polinizadas</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.tot),0)}</b><span>Racimos cortados</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.saldo),0)}</b><span>Saldo por cortar</span></div><div class="card kpi"><b>${R.filter(r=>r.est==='FALTANTE').length}</b><span>Registros con faltante</span></div></div>`;out.append(kp);
+  const d=document.createElement('div');out.append(d);
+  d.innerHTML=tabla(cols,rows,{click:true,page:FIL[k].page||0,stack:false}).replace('<table class="">','<table class="pvt">');
+  bindFiltro(out,k,re);bindTabla(d,open,p=>{FIL[k].page=p;re()})}
+ else if(TAB[k]==='res'){const x=tablaDin(out,{key:'polres',re,rows:P,titulo:'Resumen polinización '+(P.slice(-1)[0]?.fecha||today()).slice(0,4),
+   filtros:[{k:'mes',l:'Mes',o:opMes('mes')},{k:'sem',l:'Semana',o:opSem('sem','sk')},fFecha('fecha','Fecha'),{k:'est',l:'Estado',o:()=>[['FALTANTE','FALTANTE'],['COMPLETO','COMPLETO']]}],
+   keys:[{l:'Lote',v:r=>r.lote||'(sin lote)'}],
+   meds:[{l:'Suma de flores polinizadas',v:r=>r.flores,f:v=>nf(v,0)},...Array.from({length:K},(_,i)=>({l:'Suma de corte '+(i+1),v:r=>r['c'+(i+1)],f:v=>num(v)?nf(v,0):''})),{l:'Suma de total racimos cortados',v:r=>r.tot,f:v=>nf(v,0)},{l:'Suma de saldo',v:r=>r.saldo,f:v=>nf(v,0)}],
+   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R,r=>r.flores),0)}</b><span>Flores polinizadas</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.tot),0)}</b><span>Racimos cortados</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.saldo),0)}</b><span>Saldo</span></div><div class="card kpi"><b>${sum(R,r=>r.flores)?nf(sum(R,r=>r.tot)/sum(R,r=>r.flores)*100,1):0} %</b><span>Cortado sobre polinizado</span></div></div>`});cols=x.cols;rows=x.rows}
+ else{const x=tablaDin(out,{key:'polsem',re,rows:P,titulo:'Resumen polinización por semana '+(P.slice(-1)[0]?.fecha||today()).slice(0,4),
+   nota:'Semana de polinización (año entre paréntesis). La semana de corte es el promedio de las semanas de corte de esos registros.',
+   filtros:[{k:'mes',l:'Mes',o:opMes('mes')},fFecha('fecha','Fecha'),{k:'est',l:'Estado',o:()=>[['FALTANTE','FALTANTE'],['COMPLETO','COMPLETO']]}],
+   keys:[{l:'Semana',v:r=>r.sk,ord:(a,b)=>a-b,lbl:x=>`${x%100} (${Math.floor(x/100)})`}],
+   meds:[{l:'Suma de flores polinizadas',v:r=>r.flores,f:v=>nf(v,0)},{l:'Promedio de semana de corte',v:r=>r.semCorte,avg:1,f:v=>nf(v,1)}]});cols=x.cols;rows=x.rows}
+ bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>open();$('#exp').onclick=()=>exportar(cols,rows,'Control polinizacion '+TAB[k])}
 
 /* ============ PRODUCCIÓN PLÁTANO ============ */
 const CALS=[['exp','Exportación'],['seg','Segunda'],['jg','J. Grande'],['jp','J. Pequeño'],['desp','Desperdicio']];
