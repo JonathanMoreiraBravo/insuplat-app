@@ -157,7 +157,7 @@ function aplicaFiltro(rows,key,campos=[]){const f=FIL[key]||{};const q=(f.q||'')
 function tabs(list,cur,cb){return `<div class="tabs noprint">${list.map(([k,l])=>`<button data-tab="${k}" class="${k===cur?'on':''}">${esc(l)}</button>`).join('')}</div>`}
 function bindTabs(root,cb){root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>cb(b.dataset.tab))}
 const TAB={};
-const modNom=(f,m)=>f==='palma'&&m==='prod'?'REPORTE DE PRODUCCIÓN Y VENTA PALMA':MODS[m];
+const modNom=(f,m)=>f==='palma'&&m==='prod'?'Reporte de producción y venta Palma':MODS[m];
 function cab(finca,mod,botones=''){const F_=FINCAS[finca];return `<div class="head"><div><span class="tag ${F_.cls}"><span class="dot ${F_.dot}"></span>Finca ${esc(F_.n)} · ${esc(F_.lugar)}</span><h1>${esc(modNom(finca,mod))}</h1></div><div class="row noprint">${botones}</div></div>`}
 
 /* ============ navegación ============ */
