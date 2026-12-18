@@ -183,12 +183,12 @@ addEventListener('hashchange',go);$('#mb').onclick=()=>$('#side').classList.togg
 /* ============ sesión ============ */
 let ENTRANDO=false;
 async function entrar(e){e.preventDefault();if(ENTRANDO)return;const ced=$('#lc').value.trim(),cl=$('#lp').value;$('#lerr').textContent='';
- const lb=$('#lbtn');ENTRANDO=true;lb.disabled=true;lb.textContent='Entrando…';
- try{if(CFG.modo==='supabase'){if(!await SB.login(ced,cl)){$('#lerr').textContent='Cédula o clave incorrecta.';return}await cargarTodo();ME=S.usuarios.find(u=>u.cedula===ced)}
- else{await cargarTodo();const u=S.usuarios.find(u=>u.cedula===ced);if(!u||u.clave!==await hashClave(ced,cl)){$('#lerr').textContent='Cédula o clave incorrecta.';return}ME=u}
+ const lb=$('#lbtn');ENTRANDO=true;lb.disabled=true;lb.textContent='Ingresando…';
+ try{if(CFG.modo==='supabase'){if(!await SB.login(ced,cl)){$('#lerr').textContent='Usuario o clave incorrecta.';return}await cargarTodo();ME=S.usuarios.find(u=>u.cedula===ced)}
+ else{await cargarTodo();const u=S.usuarios.find(u=>u.cedula===ced);if(!u||u.clave!==await hashClave(ced,cl)){$('#lerr').textContent='Usuario o clave incorrecta.';return}ME=u}
  if(!ME||ME.activo===false){$('#lerr').textContent='Usuario inactivo. Consulte con la asistente de producción.';ME=null;return}
  if(CFG.modo!=='supabase')SES.set({id:ME.id});iniciar()}catch(err){console.error(err);$('#lerr').textContent='No se pudo conectar: '+err.message}
- finally{ENTRANDO=false;lb.disabled=false;lb.textContent='Entrar'}}
+ finally{ENTRANDO=false;lb.disabled=false;lb.textContent='Ingresar'}}
 async function cargarTodo(){await Promise.all(TABLAS.map(t=>DB.load(t)))} // todas las tablas a la vez (antes una tras otra)
 function iniciar(){$('#login').hidden=true;$('#app').hidden=false;$('#lp').value='';if(ME.cambiarClave)cambiarClave(true);go()}
 function salir(){if(CFG.modo==='supabase'&&SB.tok)SB.rpc('salir').catch(()=>{});SES.del();ME=null;SB.tok=null;$('#app').hidden=true;$('#login').hidden=false;history.replaceState(null,'',location.pathname)}

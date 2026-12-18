@@ -209,6 +209,7 @@ dialog::backdrop{background:rgb(10 25 15/.55);backdrop-filter:blur(3px)}
 #login .art h1{font-size:48px;letter-spacing:-.035em}
 #login form{background:var(--panel);padding:36px;border-radius:22px;box-shadow:var(--sh2);border:1px solid var(--line)}
 #login form button.pri{min-height:48px;font-size:16px}
+#lp{-webkit-text-security:disc}
 #toast{border-radius:12px;box-shadow:var(--sh2)}
 /* estadísticas */
 :root{--s1:light-dark(#1d6b3a,#3fae5f);--s2:light-dark(#c99a0e,#d28e05);--s3:light-dark(#257de0,#338ced);--s4:light-dark(#ee7fac,#e24d8b);--s5:light-dark(#6a4ce2,#9887ef)}
@@ -258,10 +259,9 @@ button.orig:hover{background:var(--acc);color:var(--panel)}
     </svg>
   </div>
   <form id="lf" autocomplete="on">
-    <div><h2 style="font-size:26px">Ingresar</h2><p class="mute small" style="margin:0">Use su número de cédula y la clave asignada.</p></div>
-    <label>Cédula<input id="lc" inputmode="numeric" autocomplete="username" required maxlength="13"></label>
+    <label>Usuario<input id="lc" inputmode="numeric" autocomplete="username" required maxlength="13"></label>
     <label>Clave<input id="lp" type="password" autocomplete="current-password" required></label>
-    <button class="pri" type="submit" id="lbtn">Entrar</button>
+    <button class="pri" type="submit" id="lbtn">Ingresar</button>
     <p id="lerr" class="small" style="color:var(--warn);min-height:1.2em;margin:0"></p>
     <details class="small mute" id="demoinfo"><summary>Versión de prueba: usuarios iniciales</summary><div id="demousers"></div></details>
   </form>
