@@ -163,7 +163,8 @@ function cab(finca,mod,botones=''){const F_=FINCAS[finca];return `<div class="he
 function rutas(){const r=[];if(!ME)return r;
  if(!ME.rol.startsWith('resp_'))r.push(['inicio','Panel general']);
  if(esAsis())r.push(['revision','Revisión de actividades']);
- for(const f of ['palma','platano'])for(const m in MODS){if(m==='pagos'||m==='polin'){if(f==='palma'&&can(m,f,false))r.push([f+'-'+m,MODS[m],f]);continue}if(JENF_MODS.includes(m)){if(f==='platano'&&esAsis())r.push([f+'-'+m,MODS[m],f]);continue}if(can(m,f,false))r.push([f+'-'+m,modNom(f,m),f])}
+ for(const f of ['palma','platano'])for(const m in MODS){if(m==='pagos'||m==='polin'){if(f==='palma'&&can(m,f,false))r.push([f+'-'+m,MODS[m],f]);continue}if(JENF_MODS.includes(m)){if(f==='platano'&&esAsis())r.push([f+'-'+m,MODS[m],f]);continue}if(m==='prod'&&f==='platano')continue; // cosecha, cintas y ventas de plátano viven ahora en su Matriz de costo de producción
+ if(can(m,f,false))r.push([f+'-'+m,modNom(f,m),f])}
  if(esAsis())r.push(['usuarios','Usuarios'],['catalogos','Catálogos']);return r}
 function menu(cur){const rs=rutas();let h=`<div class="brand">Insuplat<small>Sistema agrícola 2026</small></div>`;let g='';
  rs.forEach(([k,l,f])=>{if(f&&f!==g){g=f;h+=`<div class="grp"><span class="dot ${FINCAS[f].dot}"></span>Finca ${FINCAS[f].n} · ${FINCAS[f].lugar}</div>`}else if(!f&&g){g='';h+='<div class="grp">Administración</div>'}
@@ -171,9 +172,9 @@ function menu(cur){const rs=rutas();let h=`<div class="brand">Insuplat<small>Sis
  h+=`<div class="me"><b>${esc(ME.nombre)}</b><br><span style="opacity:.75">${esc(ROLES[ME.rol])}</span><div class="row" style="margin-top:10px"><button class="sm" id="bclave" style="background:#ffffff22;color:#fff">Cambiar clave</button><button class="sm" id="bsalir" style="background:#ffffff22;color:#fff">Salir</button></div>${CFG.modo!=='supabase'?'<p class="small" style="opacity:.7">Versión de prueba: los datos se guardan solo en este navegador.</p>':''}</div>`;
  $('#side').innerHTML=h;$('#bsalir').onclick=salir;$('#bclave').onclick=()=>cambiarClave(false)}
 function go(){const rs=rutas();let h=location.hash.slice(1);if(!rs.find(r=>r[0]===h))h=rs[0]?.[0];if(!h)return;menu(h);$('#side').classList.remove('open');
- const m=$('#main');m.dataset.finca=h.startsWith('platano')?'platano':h.startsWith('palma')?'palma':'';window.scrollTo(0,0);
+ const m=$('#main');m.dataset.mod=(h.split('-')[1]||'');m.dataset.finca=h.startsWith('platano')?'platano':h.startsWith('palma')?'palma':'';window.scrollTo(0,0);
  if(h==='inicio')return vInicio(m);if(h==='revision')return vRevision(m);if(h==='usuarios')return vUsuarios(m);if(h==='catalogos')return vCatalogos(m);
- const [f,mod]=h.split('-');({act:vAct,pagos:vPagos,polin:vPolin,jenf:vJEnf,jres:vJRes,prod:f==='palma'?vProdPalma:vProdPlat,costos:vCostos,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
+ const [f,mod]=h.split('-');({act:vAct,pagos:vPagos,polin:vPolin,jenf:vJEnf,jres:vJRes,prod:vProdPalma,costos:vCostos,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
 addEventListener('hashchange',go);$('#mb').onclick=()=>$('#side').classList.toggle('open');
 
 /* ============ sesión ============ */
@@ -580,32 +581,86 @@ function vPolin(m,f){const k='polin';TAB[k]=TAB[k]||'reg';const c=CAT(f);const r
    meds:[{l:'Suma de flores polinizadas',v:r=>r.flores,f:v=>nf(v,0)},{l:'Promedio de semana de corte',v:r=>r.semCorte,avg:1,f:v=>nf(v,1)}]});cols=x.cols;rows=x.rows}
  bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>open();$('#exp').onclick=()=>exportar(cols,rows,'Control polinizacion '+TAB[k])}
 
-/* ============ PRODUCCIÓN PLÁTANO ============ */
+/* ============ MATRIZ DE COSTO DE PRODUCCIÓN PLÁTANO ============ */
+// Réplica del Excel «4. MATRIZ COSTO DE PRODUCCIÓN 2026»: Matriz de costos, Resumen, Cosecha, Resumen cosecha,
+// Cintas, Resumen costos, Ventas y Resumen ventas (mes =TEXT(fecha;"MMMM"), semana =WEEKNUM(fecha;2)).
 const CALS=[['exp','Exportación'],['seg','Segunda'],['jg','J. Grande'],['jp','J. Pequeño'],['desp','Desperdicio']];
-const cosTot=t=>r=>CALS.reduce((s,[c])=>s+num(r[t+'_'+c]),0);
-const ventaTot=v=>num(v.cajas)*num(v.precio)*(1-num(v.retPct??1)/100)-num(v.gastos);
-function vProdPlat(m,f){const k='prodplat';TAB[k]=TAB[k]||'cos';const c=CAT(f);const re=()=>vProdPlat(m,f);const w=can('prod',f,true);
- const btn={cos:'+ Registro de cosecha',cin:'+ Registro de cintas',ven:'+ Liquidación de venta'}[TAB[k]];
- m.innerHTML=cab(f,'prod',`${w&&btn?`<button class="pl" id="nuevo">${btn}</button>`:''}<button class="ghost" id="exp">Exportar</button>`)+tabs([['cos','Cosecha'],['cin','Cintas'],['ven','Ventas'],['res','Resumen'],['caja','Caja chica']],TAB[k]);
- const out=document.createElement('div');m.append(out);let cols,rows,open;const base=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'sub',l:'Finca',t:'sel',o:c.subfincas},{k:'lote',l:'Lote',t:'sel',o:c.lotes,req:1}];
- if(TAB[k]==='cos'){const defs=[...base,{k:'area',l:'Área cosechada (has)',t:'num'},...CALS.flatMap(([q,l])=>[{k:'rac_'+q,l:'Racimos '+l,t:'num'},{k:'cajas_'+q,l:'Cajas '+l,t:'num'},{k:'lb_'+q,l:'Libras '+l,t:'num'}]),{k:'_t',l:'Totales',t:'calc',w:'w2',fmt:o=>nf(cosTot('rac')(o),0)+' rac · '+nf(cosTot('cajas')(o),0)+' cajas · '+nf(cosTot('lb')(o),0)+' lb'}];
-  open=crud({tabla:'cosecha',finca:f,mod:'prod',titulo:'Cosecha de plátano',defs,re});
-  cols=[{k:'fecha',l:'Fecha',f:fdate},{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{l:'Racimos',v:cosTot('rac'),n:1,s:1},{l:'Cajas',v:cosTot('cajas'),n:1,s:1},{l:'Libras',v:cosTot('lb'),n:1,s:1},{l:'Rac/caja',v:r=>cosTot('cajas')(r)?cosTot('rac')(r)/cosTot('cajas')(r):0,n:1},...CALS.map(([q,l])=>({l:'Cajas '+l,k:'cajas_'+q,n:1,s:1})),{k:'area',l:'Has',n:1,s:1}];
-  const L=lista(out,{key:k+'c',rows:S.cosecha,cols,click:open,filtros:[{k:'sub',l:'Finca',o:c.subfincas},{k:'lote',l:'Lote',o:c.lotes}],campos:['sub','lote']});L.bind(re);rows=L.R}
- else if(TAB[k]==='cin'){const defs=[...base,{k:'color',l:'Color de cinta',t:'sel',o:c.cintas,req:1},{k:'racimos',l:'N° racimos',t:'num'}];open=crud({tabla:'cintas',finca:f,mod:'prod',titulo:'Cosecha por color de cinta',defs,re});
-  cols=[{k:'fecha',l:'Fecha',f:fdate},{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'color',l:'Cinta'},{k:'racimos',l:'Racimos',n:1,s:1}];
-  const L=lista(out,{key:k+'t',rows:S.cintas,cols,click:open,filtros:[{k:'lote',l:'Lote',o:c.lotes},{k:'color',l:'Cinta',o:c.cintas}],campos:['lote','color']});L.bind(re);rows=L.R;
-  const g=document.createElement('div');g.className='card';g.style.marginTop='12px';g.innerHTML='<h3>Racimos por color de cinta</h3>'+barras(pivot(rows,r=>r.color,{t:r=>r.racimos}).map(x=>({l:x.k,v:x.t,f:v=>nf(v,0)})),'y');out.append(g)}
- else if(TAB[k]==='ven'){const defs=[...base,{k:'tipo',l:'Tipo / calidad',t:'sel',o:c.calidades},{k:'cliente',l:'Cliente',t:'dl',o:uniq([...c.clientes,...S.ventas_pl.map(v=>v.cliente)])},{k:'cajas',l:'N° cajas',t:'num'},{k:'precio',l:'Precio por caja',t:'num'},{k:'retPct',l:'Retención %',t:'num'},{k:'gastos',l:'Gastos $',t:'num'},{k:'_s',l:'Subtotal',t:'calc',fmt:o=>money(o.cajas*o.precio)},{k:'_t',l:'Total neto',t:'calc',fmt:o=>money(ventaTot(o))}];
-  open=crud({tabla:'ventas_pl',finca:f,mod:'prod',titulo:'Liquidación de venta',defs,re,nuevo:{retPct:1,tipo:'Exportación'}});
-  cols=[{k:'fecha',l:'Fecha',f:fdate},{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'tipo',l:'Tipo'},{k:'cliente',l:'Cliente'},{k:'cajas',l:'Cajas',n:1,s:1},{k:'precio',l:'Precio',n:1,f:money},{l:'Subtotal',v:r=>r.cajas*r.precio,n:1,s:1,f:money},{l:'Retención',v:r=>r.cajas*r.precio*num(r.retPct??1)/100,n:1,s:1,f:money},{k:'gastos',l:'Gastos',n:1,s:1,f:money},{l:'Total',v:ventaTot,n:1,s:1,f:money}];
-  const L=lista(out,{key:k+'v',rows:S.ventas_pl,cols,click:open,filtros:[{k:'sub',l:'Finca',o:c.subfincas},{k:'tipo',l:'Tipo',o:c.calidades}],campos:['sub','tipo']});L.bind(re);rows=L.R}
- else if(TAB[k]==='res'){const C=S.cosecha;rows=pivot(C,r=>r.sub+' · '+r.lote,{rac:cosTot('rac'),cajas:cosTot('cajas'),lb:cosTot('lb'),exp:r=>r.cajas_exp,seg:r=>r.cajas_seg,area:r=>r.area}).sort((a,b)=>a.k.localeCompare(b.k));
-  cols=[{k:'k',l:'Finca · lote'},{k:'rac',l:'Racimos',n:1,s:1},{k:'cajas',l:'Cajas',n:1,s:1},{k:'lb',l:'Libras',n:1,s:1},{l:'Rac/caja',v:r=>r.cajas?r.rac/r.cajas:0,n:1},{k:'exp',l:'Cajas exportación',n:1,s:1},{k:'seg',l:'Cajas segunda',n:1,s:1},{k:'area',l:'Has cosechadas',n:1,s:1}];
-  const V=pivot(S.ventas_pl,v=>v.tipo,{t:ventaTot});
-  out.innerHTML=`<div class="grid g2"><div>${tabla(cols,rows)}</div><div class="card"><h3>Ventas netas por tipo</h3>${barras(V.map(x=>({l:x.k,v:x.t,f:money})),'y')}<h3 style="margin-top:14px">Cajas por semana</h3>${barras(pivot(C,r=>'Sem '+pad(isoWeek(r.fecha)),{t:cosTot('cajas')}).sort((a,b)=>b.k.localeCompare(a.k)).slice(0,10).map(x=>({l:x.k,v:x.t,f:v=>nf(v,0)})),'y')}</div></div>`}
+// Cosecha: se ingresan racimos, cajas y libras totales; por calidad, cajas y libras.
+// N° racimos de cada calidad = (racimos / cajas) × cajas de la calidad; % = racimos de la calidad / racimos.
+const cosTot=t=>r=>num(r[{rac:'racimos',cajas:'cajas',lb:'lb'}[t]]);
+const densPl=sub=>sub==='Finca 2026'?2000:1600; // plantas por hectárea (ÁREA = racimos/1600; Finca 2026: /2000)
+const cosCalc=r=>{const rac=num(r.racimos),cj=num(r.cajas),rc=cj?rac/cj:0,o={rc,pct:rac?1:0,area:rac/densPl(r.sub)};let sr=0,sc=0,sl=0,sp=0;
+ CALS.forEach(([q])=>{const x=rc*num(r['cajas_'+q]);o['rac_'+q]=x;o['pct_'+q]=rac?x/rac:0;sr+=x;sc+=num(r['cajas_'+q]);sl+=num(r['lb_'+q]);sp+=o['pct_'+q]});
+ return {...o,dRac:rac-sr,dCaj:cj-sc,dLb:num(r.lb)-sl,dPct:o.pct-sp}};
+const ventaSub=v=>num(v.cajas)*num(v.precio);
+const ventaRet=v=>ventaSub(v)*num(v.retPct??1)/100; // Excel: RETENCIÓN = SUBTOTAL × 1 %
+const ventaTot=v=>ventaSub(v)-ventaRet(v)-num(v.gastos);
+const pctF=v=>nf(num(v)*100,1)+' %';
+function vMatPlat(m,f){const k='matpl';TAB[k]=TAB[k]||'mat';const c=CAT(f);const re=()=>vMatPlat(m,f);const T=TAB[k];
+ const wc=can('costos',f,true),wp=can('prod',f,true);
+ const btn={mat:wc?'<button class="ghost" id="mo">Traer mano de obra</button><button class="pl" id="nuevo">+ Nuevo costo</button>':'',cos:wp?'<button class="pl" id="nuevo">+ Registro de cosecha</button>':'',cin:wp?'<button class="pl" id="nuevo">+ Registro de cintas</button>':'',ven:wp?'<button class="pl" id="nuevo">+ Liquidación de venta</button>':''}[T]||'';
+ m.innerHTML=cab(f,'costos',btn+'<button class="ghost" id="exp">Exportar</button>')+tabs([['mat','Matriz de costos'],['res','Resumen'],['cos','Cosecha'],['rcos','Resumen cosecha'],['cin','Cintas'],['rcost','Resumen costos'],['ven','Ventas'],['rven','Resumen ventas'],['caja','Caja chica']],T);
+ const out=document.createElement('div');m.append(out);let cols,rows,open;
+ const X=L=>L.filter(x=>(x.finca||f)===f).map(r=>({...r,mes:mesDe(r.fecha),sem:semXL(r.fecha),sk:skXL(r.fecha)}))
+  .sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||(a.creadoEn||'').localeCompare(b.creadoEn||'')).map((r,i)=>({...r,_n:i+1}));
+ const anio=L=>(L.slice(-1)[0]?.fecha||today()).slice(0,4);
+ const base=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'sub',l:'Finca',t:'sel',o:c.subfincas},{k:'lote',l:'Lote',t:'sel',o:c.lotes,req:1}];
+ const fMSF=[{k:'mes',l:'Mes',o:opMes('mes')},{k:'sem',l:'Semana',o:opSem('sem','sk')},{k:'fecha',l:'Fecha',o:opVal('fecha',fdate)}];
+ const kFL=[{l:'Finca',v:r=>r.sub||'(vacío)'},{l:'Lote',v:r=>r.lote||'(vacío)'}];
+ const fFL=[{k:'sub',l:'Finca',o:c.subfincas},{k:'lote',l:'Lote',o:c.lotes}];
+ const nCol=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes'},{k:'sem',l:'Sem'}];
+ const n0=v=>nf(v,0);
+ // registro tipo hoja de Excel: orden por N°, abre en la última página
+ const reg=(titulo,key,R,cs,fil,campos,click,grupos)=>{out.innerHTML=`<h2 class="tdin">${esc(titulo)}</h2>`+filtroHTML(key,fil);
+  const rs=aplicaFiltro(R,key,campos).sort((a,b)=>a._n-b._n);if(FIL[key].page===undefined)FIL[key].page=Math.max(0,Math.ceil(rs.length/100)-1);
+  const d=document.createElement('div');out.append(d);let h=tabla(cs,rs,{click:!!click,page:FIL[key].page||0,stack:false}).replace('<table class="">','<table class="pvt">');
+  if(grupos)h=h.replace('<thead><tr>','<thead><tr class="grp">'+grupos.map(([n,t,cl])=>`<th colspan="${n}" class="${cl||''}">${esc(t)}</th>`).join('')+'</tr><tr>');
+  d.innerHTML=h;bindFiltro(out,key,re);bindTabla(d,click||(()=>{}),p=>{FIL[key].page=p;re()});cols=cs;rows=rs};
+ if(T==='mat'){open=wc?costoForm(f,re):null;
+  reg('Matriz de costos de producción de plátano - Insuplat S.A','mpl',X(S.costos),[...nCol,{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'etapa',l:'Etapa del cultivo'},{k:'actPrincipal',l:'Actividad principal'},{k:'clasif',l:'Clasificación del costo'},{k:'tipo',l:'Tipo de costo'},{k:'detalle',l:'Detalle'},{k:'cant',l:'Cantidad',n:1,s:1},{k:'unidad',l:'Unidad'},{k:'valor',l:'Valor',n:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'responsable',l:'Responsable'},{k:'formaPago',l:'Forma de pago'},{k:'proveedor',l:'Proveedor'},{k:'comprobante',l:'Comprobante'}],
+   [...fFL,{k:'etapa',l:'Etapa',o:c.etapas},{k:'tipo',l:'Tipo de costo',o:c.tiposCosto}],['sub','lote','etapa','tipo'],open)}
+ else if(T==='res'){const x=tablaDin(out,{key:'rcpl',re,rows:X(S.costos),titulo:'Resumen de costos plátano - Insuplat S.A',
+   filtros:[...fMSF,{k:'sub',l:'Finca',o:opVal('sub')},{k:'lote',l:'Lote',o:opVal('lote')},{k:'tipo',l:'Tipo de costo',o:opVal('tipo')}],
+   keys:[{l:'Etapa del cultivo',v:r=>r.etapa||'(vacío)'},{l:'Actividad principal',v:r=>r.actPrincipal||'(vacío)'}],
+   meds:[{l:'Suma de cantidad',v:r=>r.cant},{l:'Suma de valor',v:r=>r.valor,f:money},{l:'Suma de total',v:r=>r.total,f:money}]});cols=x.cols;rows=x.rows}
+ else if(T==='cos'){const defs=[...base,{k:'racimos',l:'N.º racimos',t:'num',req:1},{k:'cajas',l:'N.º cajas',t:'num',req:1},{k:'lb',l:'Peso total (Lb)',t:'num'},
+   ...CALS.flatMap(([q,l])=>[{k:'cajas_'+q,l:'N° cajas '+l,t:'num'},{k:'lb_'+q,l:'Peso (Lb) '+l,t:'num'}]),
+   {k:'_t',l:'Cálculo',t:'calc',w:'w2',fmt:o=>{const z=cosCalc(o);return 'Racimo/caja '+nf(z.rc)+' · Área '+nf(z.area,4)+' has · Diferencia de cajas '+nf(z.dCaj,0)+' · de libras '+nf(z.dLb,0)}}];
+  open=wp?crud({tabla:'cosecha',finca:f,mod:'prod',titulo:'Cosecha de plátano',defs,re}):null;
+  const R=X(S.cosecha).map(r=>{const d=pd(r.fecha);return {...r,...cosCalc(r),dia:d?d.toLocaleDateString('es',{weekday:'long'}):''}});
+  reg('Registro de cosecha de plátano - Insuplat S.A','cospl',R,[...nCol,{k:'dia',l:'Día'},{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'racimos',l:'N.º racimos',n:1,s:1,f:n0},{k:'cajas',l:'N.º cajas',n:1,s:1,f:n0},{k:'lb',l:'Peso total (Lb)',n:1,s:1,f:n0},{k:'rc',l:'Racimo / caja',n:1},{k:'pct',l:'%',n:1,f:pctF},{k:'area',l:'Área (Has)',n:1,s:1,f:v=>nf(v,4)},
+   ...CALS.flatMap(([q,l])=>[{k:'rac_'+q,l:'N° rac '+l,n:1,s:1,f:n0},{k:'cajas_'+q,l:'N° cajas '+l,n:1,s:1,f:n0},{k:'lb_'+q,l:'Peso (Lb)',n:1,s:1,f:n0},{k:'pct_'+q,l:'%',n:1,f:pctF}]),
+   {k:'dRac',l:'Rac',n:1,s:1,f:n0},{k:'dCaj',l:'Cajas',n:1,s:1,f:n0},{k:'dLb',l:'Lb',n:1,s:1,f:n0},{k:'dPct',l:'%',n:1,f:pctF}],fFL,['sub','lote'],open,
+   [[13,'COSECHA','gv'],...CALS.map(([q,l],i)=>[4,l.toUpperCase(),i%2?'gv':'gp']),[4,'CONTROL (debe dar 0)','']])}
+ else if(T==='rcos'){const R=X(S.cosecha).map(r=>({...r,...cosCalc(r)}));const a=document.createElement('div'),b=document.createElement('div');b.style.marginTop='26px';out.append(a,b);
+  const x=tablaDin(a,{key:'rcos1',re,rows:R,titulo:'Resumen de cosecha Insuplat '+anio(R)+' · Producción general',filtros:fMSF,keys:kFL,
+   meds:[{l:'Suma de N.º racimos',v:r=>r.racimos,f:n0},{l:'Suma de N.º cajas',v:r=>r.cajas,f:n0},{l:'Suma de peso total (Lb)',v:r=>r.lb,f:n0},{l:'Promedio de racimo / caja',v:r=>r.rc,avg:1},{l:'Suma de área (Has)',v:r=>r.area}]});
+  tablaDin(b,{key:'rcos2',re,rows:R,titulo:'Producción por cajas',filtros:fMSF,keys:kFL,meds:CALS.map(([q,l])=>({l:'Suma de N° cajas '+l,v:r=>r['cajas_'+q],f:n0}))});cols=x.cols;rows=x.rows}
+ else if(T==='cin'){const defs=[...base,{k:'color',l:'Color de cinta',t:'sel',o:c.cintas,req:1},{k:'racimos',l:'N° racimos',t:'num',req:1}];
+  open=wp?crud({tabla:'cintas',finca:f,mod:'prod',titulo:'Cosecha por color de cinta',defs,re}):null;const R=X(S.cintas);
+  reg('Resumen de cosecha por color de cinta','cinpl',R,[...nCol,{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'color',l:'Color cinta'},{k:'racimos',l:'N° racimos',n:1,s:1,f:n0}],[...fFL,{k:'color',l:'Cinta',o:c.cintas}],['sub','lote','color'],open);
+  const g=document.createElement('div');g.style.marginTop='26px';out.append(g);
+  tablaDin(g,{key:'cinpv',re,rows:R,titulo:'Racimos por finca, lote y color de cinta',filtros:fMSF,keys:[...kFL,{l:'Color cinta',v:r=>r.color||'(vacío)'}],meds:[{l:'Suma de N° racimos',v:r=>r.racimos,f:n0}]})}
+ else if(T==='rcost'){out.innerHTML='<h2 class="tdin">Resumen de costos plátano - Insuplat S.A</h2>'+filtroHTML('rcost',[]);bindFiltro(out,'rcost',re);
+  const C=aplicaFiltro(S.costos.filter(x=>x.finca===f),'rcost'),H=aplicaFiltro(S.cosecha.filter(x=>(x.finca||f)===f),'rcost');
+  rows=S.lotes.filter(l=>l.finca===f).sort((a,b)=>(a.sub||'').localeCompare(b.sub||'')||String(a.lote).localeCompare(String(b.lote),'es',{numeric:true})).map(l=>{
+   const hs=H.filter(h=>h.lote===l.lote&&(!h.sub||!l.sub||h.sub===l.sub)),pc=sum(hs,h=>h.racimos),cj=sum(hs,h=>h.cajas),lb=sum(hs,h=>h.lb),ct=sum(C.filter(x=>x.lote===l.lote&&(!x.sub||!l.sub||x.sub===l.sub)),x=>x.total),pl=num(l.plantas),has=num(l.has),dd=densPl(l.sub);
+   return {id:l.id,sub:l.sub,lote:l.lote,plantas:pl,has,pct:pl?1:0,pc,hc:pc/dd,pcc:pl?pc/pl:0,cj,lb,rc:cj?pc/cj:0,me:pl-pc,ct,cha:has?ct/has:0,cpl:pl?ct/pl:0,ccj:cj?ct/cj:0,clb:lb?ct/lb:0}});
+  cols=[{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'plantas',l:'N° plantas',n:1,s:1,f:n0},{k:'has',l:'Has',n:1,s:1},{k:'pct',l:'%',n:1,f:pctF},
+   {k:'pc',l:'N° plantas cosechadas',n:1,s:1,f:n0},{k:'hc',l:'Has cosechadas',n:1,s:1},{k:'pcc',l:'% cosechado',n:1,f:pctF},{k:'cj',l:'Cajas cosechadas',n:1,s:1,f:n0},{k:'lb',l:'Libras cosechadas',n:1,s:1,f:n0},{k:'rc',l:'Rac / caja',n:1},{k:'me',l:'Margen error',n:1,s:1,f:n0},
+   {k:'ct',l:'Costo total',n:1,s:1,f:money},{k:'cha',l:'Costo/ha',n:1,f:money},{k:'cpl',l:'Costo/planta',n:1,f:money},{k:'ccj',l:'Costo/caja',n:1,f:money},{k:'clb',l:'Costo/Lb',n:1,f:money}];
+  const d=document.createElement('div');out.append(d);
+  d.innerHTML=`<p class="mute small">N° plantas cosechadas = racimos cosechados. Margen de error = plantas − plantas cosechadas.${wc?' Toque un lote para editar su número de plantas y hectáreas.':''}</p>`+tabla(cols,rows,{click:wc,stack:false}).replace('<table class="">','<table class="pvt">').replace('<thead><tr>','<thead><tr class="grp"><th colspan="5" class="gv">SIEMBRA</th><th colspan="7" class="gp">COSECHA</th><th colspan="5" class="gv">COSTO DE PRODUCCIÓN</th></tr><tr>');
+  bindTabla(d,id=>{const l=S.lotes.find(x=>x.id===id);const ds=[{k:'plantas',l:'N° plantas',t:'num'},{k:'has',l:'Hectáreas',t:'num'}];modal('Lote '+l.lote,`<div class="fgrid">${ds.map(x=>F(x,l[x.k])).join('')}</div>`,[{l:'Guardar',c:'pl',f:async()=>{await DB.upd('lotes',id,leer(dlg,ds));re()}}])},()=>{})}
+ else if(T==='ven'){const defs=[...base,{k:'tipo',l:'Tipo',t:'sel',o:c.calidades},{k:'cliente',l:'Cliente',t:'dl',o:uniq([...c.clientes,...S.ventas_pl.map(v=>v.cliente)])},{k:'cajas',l:'N° cajas',t:'num',req:1},{k:'precio',l:'Precio por caja',t:'num',req:1},{k:'retPct',l:'Retención %',t:'num'},{k:'gastos',l:'Gastos $',t:'num'},{k:'_s',l:'Subtotal',t:'calc',fmt:o=>money(ventaSub(o))},{k:'_t',l:'Total',t:'calc',fmt:o=>money(ventaTot(o))}];
+  open=wp?crud({tabla:'ventas_pl',finca:f,mod:'prod',titulo:'Liquidación de cajas',defs,re,nuevo:{retPct:1,gastos:0,tipo:'Exportación'}}):null;
+  reg('Reporte de liquidación de cajas '+anio(S.ventas_pl),'venpl',X(S.ventas_pl),[...nCol.slice(0,3),{k:'sem',l:'Semana'},{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'tipo',l:'Tipo'},{k:'cajas',l:'N° cajas',n:1,s:1,f:n0},{k:'precio',l:'Precio',n:1,f:money},{l:'Subtotal',v:ventaSub,n:1,s:1,f:money},{l:'Retención',v:ventaRet,n:1,s:1,f:money},{k:'gastos',l:'Gastos',n:1,s:1,f:money},{l:'Total',v:ventaTot,n:1,s:1,f:money}],
+   [...fFL,{k:'tipo',l:'Tipo',o:c.calidades}],['sub','lote','tipo'],open)}
+ else if(T==='rven'){const R=X(S.ventas_pl);const x=tablaDin(out,{key:'rvenpl',re,rows:R,titulo:'Resumen de ventas '+anio(R),filtros:fMSF,keys:[...kFL,{l:'Tipo',v:r=>r.tipo||'(vacío)'}],
+   meds:[{l:'Suma de N° cajas',v:r=>r.cajas,f:n0},{l:'Promedio de precio',v:r=>r.precio,avg:1,f:money},{l:'Suma de subtotal',v:ventaSub,f:money},{l:'Suma de retención',v:ventaRet,f:money},{l:'Suma de gastos',v:r=>r.gastos,f:money},{l:'Suma de total',v:ventaTot,f:money}]});cols=x.cols;rows=x.rows}
  else{const x=cajaChica(out,f,re);cols=x.cols;rows=x.rows}
- bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n&&open)n.onclick=()=>open();$('#exp').onclick=()=>exportar(cols,rows,'Produccion platano '+TAB[k])}
+ bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n&&open)n.onclick=()=>open();const mo=$('#mo');if(mo)mo.onclick=()=>traerMO(f,re);
+ $('#exp').onclick=()=>exportar(cols,rows,'Matriz platano '+T)}
 
 /* ============ COSTOS ============ */
 function etapaDe(f,act){const c=CAT(f);const nro=(act.match(/^(\d+)\./)||[])[1];
@@ -614,10 +669,12 @@ function etapaDe(f,act){const c=CAT(f);const nro=(act.match(/^(\d+)\./)||[])[1];
 function traerMO(f,re){const A=S.actividades.filter(a=>a.finca===f&&a.total>0&&!a.costoId&&a.estado==='Revisado');
  modal('Traer mano de obra desde actividades',`<p>Hay <b>${A.length}</b> actividades revisadas con pago (${money(sum(A,a=>a.total))}) que aún no están en la matriz de costos. Se creará una fila de «1.1. Mano de obra» por cada una, con su etapa y actividad principal sugeridas.</p><p class="small mute">Las actividades pendientes de revisión no se incluyen.</p>`,A.length?[{l:'Cancelar',c:'ghost',f:()=>{}},{l:'Traer '+A.length+' filas',c:f==='palma'?'pri':'pl',f:async()=>{const rows=A.map(a=>{const [et,ap]=etapaDe(f,a.actividad);return {id:uid(),finca:f,fecha:a.fecha,sub:a.sub,lote:a.lote,etapa:et,actPrincipal:ap,clasif:'1. Costo Directo',tipo:'1.1. Mano de obra',detalle:a.actividad,cant:a.jornal||1,unidad:'Jornal',valor:a.jornal?r2(a.total/a.jornal):a.total,total:a.total,responsable:'Luis Zambrano',formaPago:'Transferencia',proveedor:a.trabajador,comprobante:'S/N',actId:a.id}});
   await DB.addMany('costos',rows);for(const r of rows)await DB.upd('actividades',r.actId,{costoId:r.id});toast(rows.length+' filas agregadas');re()}}]:[])}
-function vCostos(m,f){const k='cost'+f;TAB[k]=TAB[k]||'mat';const c=CAT(f);const re=()=>vCostos(m,f);const w=can('costos',f,true);
- m.innerHTML=cab(f,'costos',`${w?`<button class="ghost" id="mo">Traer mano de obra</button><button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nuevo costo</button>`:''}<button class="ghost" id="exp">Exportar</button>`)+tabs([['mat','Matriz de costos'],['eta','Por etapa y actividad'],['tip','Por tipo de costo'],['lot','Costo por lote']],TAB[k]);
+function costoForm(f,re){const c=CAT(f);
  const defs=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'sub',l:'Finca',t:'sel',o:c.subfincas},{k:'lote',l:'Lote',t:'sel',o:c.lotes},{k:'etapa',l:'Etapa del cultivo',t:'sel',o:c.etapas,req:1},{k:'actPrincipal',l:'Actividad principal',t:'sel',o:c.actPrincipales,w:'w2'},{k:'clasif',l:'Clasificación',t:'sel',o:c.clasificaciones},{k:'tipo',l:'Tipo de costo',t:'sel',o:c.tiposCosto,req:1},{k:'detalle',l:'Detalle',w:'w2',req:1},{k:'cant',l:'Cantidad',t:'num'},{k:'unidad',l:'Unidad',t:'sel',o:c.unidadesCosto},{k:'valor',l:'Valor unitario $',t:'num'},{k:'_t',l:'Total $',t:'calc',fmt:o=>money(o.cant*o.valor)},{k:'responsable',l:'Responsable',t:'sel',o:c.responsablesCosto},{k:'formaPago',l:'Forma de pago',t:'sel',o:c.formasPago},{k:'proveedor',l:'Proveedor / trabajador',t:'dl',o:uniq([...c.proveedores,...S.costos.filter(x=>x.finca===f).map(x=>x.proveedor)]).slice(0,300),w:'w2'},{k:'comprobante',l:'Comprobante'}];
- const open=crud({tabla:'costos',finca:f,mod:'costos',titulo:'Costo de producción',defs,re,nuevo:{sub:c.subfincas[0],clasif:'1. Costo Directo',cant:1,formaPago:'Transferencia'},calc:o=>({...o,total:r2(o.cant*o.valor)})});
+ return crud({tabla:'costos',finca:f,mod:'costos',titulo:'Costo de producción',defs,re,nuevo:{sub:c.subfincas[0],clasif:'1. Costo Directo',cant:1,formaPago:'Transferencia'},calc:o=>({...o,total:r2(o.cant*o.valor)})})}
+function vCostos(m,f){if(f==='platano')return vMatPlat(m,f);const k='cost'+f;TAB[k]=TAB[k]||'mat';const c=CAT(f);const re=()=>vCostos(m,f);const w=can('costos',f,true);
+ m.innerHTML=cab(f,'costos',`${w?`<button class="ghost" id="mo">Traer mano de obra</button><button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nuevo costo</button>`:''}<button class="ghost" id="exp">Exportar</button>`)+tabs([['mat','Matriz de costos'],['eta','Por etapa y actividad'],['tip','Por tipo de costo'],['lot','Costo por lote']],TAB[k]);
+ const open=costoForm(f,re);
  const K=S.costos.filter(x=>x.finca===f);const out=document.createElement('div');m.append(out);let cols,rows;
  const fil=[{k:'lote',l:'Lote',o:c.lotes},{k:'etapa',l:'Etapa',o:c.etapas},{k:'tipo',l:'Tipo de costo',o:c.tiposCosto}];
  if(TAB[k]==='mat'){cols=[{k:'fecha',l:'Fecha',f:fdate},{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'lote',l:'Lote'},{k:'etapa',l:'Etapa'},{k:'actPrincipal',l:'Actividad principal'},{k:'tipo',l:'Tipo de costo'},{k:'detalle',l:'Detalle'},{k:'cant',l:'Cant.',n:1},{k:'unidad',l:'Unidad'},{k:'valor',l:'Valor',n:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'proveedor',l:'Proveedor'},{k:'formaPago',l:'Pago'}];
