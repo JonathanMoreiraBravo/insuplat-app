@@ -162,12 +162,12 @@ function cab(finca,mod,botones=''){const F_=FINCAS[finca];return `<div class="he
 
 /* ============ navegación ============ */
 function rutas(){const r=[];if(!ME)return r;
- if(!ME.rol.startsWith('resp_'))r.push(['inicio','Panel general']);
+ if(!ME.rol.startsWith('resp_'))r.push(['inicio','Panel general'],['estadisticas','Estadísticas']);
  if(esAsis())r.push(['revision','Revisión de actividades']);
  for(const f of ['palma','platano'])for(const m in MODS){if(m==='pagos'||m==='polin'){if(f==='palma'&&can(m,f,false))r.push([f+'-'+m,MODS[m],f]);continue}if(JENF_MODS.includes(m)){if(f==='platano'&&esAsis())r.push([f+'-'+m,MODS[m],f]);continue}if(m==='prod'&&f==='platano')continue; // cosecha, cintas y ventas de plátano viven ahora en su Matriz de costo de producción
  if(can(m,f,false))r.push([f+'-'+m,modNom(f,m),f])}
  if(esAsis())r.push(['usuarios','Usuarios'],['catalogos','Catálogos']);return r}
-const ICO={inicio:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',revision:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',act:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',pagos:'<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M16 15h2"/>',jenf:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M9 15l2 2 4-4"/>',jres:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',prod:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',polin:'<circle cx="12" cy="12" r="3"/><path d="M12 2a4 4 0 0 1 0 7M12 15a4 4 0 0 1 0 7M2 12a4 4 0 0 1 7 0M15 12a4 4 0 0 1 7 0"/>',costos:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h2M12 11h2M16 11v6M8 15h2M12 15h2M8 19h6"/>',compras:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11.5l2-8H6"/>',inv:'<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',bodega:'<path d="M3 21V9l9-6 9 6v12"/><path d="M7 21v-8h10v8M7 17h10"/>',usuarios:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a6 6 0 0 0-4-5.6"/>',catalogos:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>'};
+const ICO={estadisticas:'<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 6-7"/>',inicio:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',revision:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',act:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',pagos:'<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M16 15h2"/>',jenf:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M9 15l2 2 4-4"/>',jres:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',prod:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',polin:'<circle cx="12" cy="12" r="3"/><path d="M12 2a4 4 0 0 1 0 7M12 15a4 4 0 0 1 0 7M2 12a4 4 0 0 1 7 0M15 12a4 4 0 0 1 7 0"/>',costos:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h2M12 11h2M16 11v6M8 15h2M12 15h2M8 19h6"/>',compras:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11.5l2-8H6"/>',inv:'<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',bodega:'<path d="M3 21V9l9-6 9 6v12"/><path d="M7 21v-8h10v8M7 17h10"/>',usuarios:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a6 6 0 0 0-4-5.6"/>',catalogos:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>'};
 const ico=k=>`<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]||ICO.act}</svg>`;
 function menu(cur){const rs=rutas();let h=`<div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V11"/><path d="M12 13c-5 0-8-3-8-8 5 0 8 3 8 8zM12 11c0-4 3-7 8-7 0 5-3 7-8 7z"/></svg></span><span>Insuplat<small>Sistema agrícola 2026</small></span></div>`;let g='';
  rs.forEach(([k,l,f])=>{if(f&&f!==g){g=f;h+=`<div class="grp"><span class="dot ${FINCAS[f].dot}"></span>Finca ${FINCAS[f].n} · ${FINCAS[f].lugar}</div>`}else if(!f&&g){g='';h+='<div class="grp">Administración</div>'}
@@ -176,7 +176,7 @@ function menu(cur){const rs=rutas();let h=`<div class="brand"><span class="logo"
  $('#side').innerHTML=h;$('#bsalir').onclick=salir;$('#bclave').onclick=()=>cambiarClave(false)}
 function go(){const rs=rutas();let h=location.hash.slice(1);if(!rs.find(r=>r[0]===h))h=rs[0]?.[0];if(!h)return;menu(h);$('#side').classList.remove('open');
  const m=$('#main');m.dataset.mod=(h.split('-')[1]||'');m.dataset.finca=h.startsWith('platano')?'platano':h.startsWith('palma')?'palma':'';window.scrollTo(0,0);
- if(h==='inicio')return vInicio(m);if(h==='revision')return vRevision(m);if(h==='usuarios')return vUsuarios(m);if(h==='catalogos')return vCatalogos(m);
+ if(h==='inicio')return vInicio(m);if(h==='estadisticas')return vEst(m);if(h==='revision')return vRevision(m);if(h==='usuarios')return vUsuarios(m);if(h==='catalogos')return vCatalogos(m);
  const [f,mod]=h.split('-');({act:vAct,pagos:vPagos,polin:vPolin,jenf:vJEnf,jres:vJRes,prod:vProdPalma,costos:vCostos,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
 addEventListener('hashchange',go);$('#mb').onclick=()=>$('#side').classList.toggle('open');
 
@@ -198,26 +198,206 @@ function cambiarClave(oblig){modal(oblig?'Cree su clave personal':'Cambiar clave
 
 /* ============ PANEL GENERAL ============ */
 const PAN={mes:today().slice(0,7)};
-function vInicio(m){const mes=PAN.mes;const meses=uniq([today().slice(0,7),...S.actividades.map(a=>a.fecha?.slice(0,7)),...S.prod_palma.map(a=>a.fecha?.slice(0,7))]).sort().reverse();
+function vInicio(m){ORIG=[];const mes=PAN.mes;const meses=uniq([today().slice(0,7),...S.actividades.map(a=>a.fecha?.slice(0,7)),...S.prod_palma.map(a=>a.fecha?.slice(0,7))]).sort().reverse();
  const enMes=r=>(r.fecha||'').startsWith(mes);
- const card=(f)=>{const A=S.actividades.filter(a=>a.finca===f&&enMes(a)),C=S.costos.filter(c=>c.finca===f&&enMes(c));
-  let prod='',vent=0;if(f==='palma'){const P=S.prod_palma.filter(enMes);prod=`<div class="kpi"><b>${nf(sum(P,p=>p.kg)/1000)} t</b><span>Fruta producida · ${nf(sum(P,p=>p.racimos),0)} racimos</span></div>`;vent=sum(S.prod_palma.filter(p=>(p.fechaVenta||'').startsWith(mes)),p=>p.tonVenta*p.precioVenta*.99)}
-  else{const P=S.cosecha.filter(enMes);prod=`<div class="kpi"><b>${nf(sum(P,cosTot('cajas')),0)}</b><span>Cajas cosechadas · ${nf(sum(P,cosTot('rac')),0)} racimos</span></div>`;vent=sum(S.ventas_pl.filter(enMes),v=>ventaTot(v))}
+ const per=mesLargo(mes);
+ const card=(f)=>{const A=S.actividades.filter(a=>a.finca===f&&enMes(a)),C=S.costos.filter(c=>c.finca===f&&enMes(c));const Fn=FINCAS[f].n;
+  let prod='',vent=0;if(f==='palma'){const P=S.prod_palma.filter(enMes),V=S.prod_palma.filter(p=>(p.fechaVenta||'').startsWith(mes)).map(p=>({...p,cobrar:pp(p).cobrar}));
+   prod=kpiO('prod',nf(sum(P,p=>p.kg)/1000)+' t',`Fruta producida · ${nf(sum(P,p=>p.racimos),0)} racimos`,()=>({mod:'Reporte de producción y venta Palma',ruta:'palma-prod',per,calc:'Suma de Kg ÷ 1000 y suma de racimos de los registros con fecha de producción en el mes.',cols:OC.prod,rows:[...P].sort(porFecha)}));vent=sum(V,p=>p.cobrar);
+   var ventO=()=>({mod:'Reporte de producción y venta Palma › Resumen venta',ruta:'palma-prod',antes:()=>{TAB.prodpalma='rv'},per,calc:'Suma del neto a cobrar (toneladas × precio menos 1 % de retención) de las facturas con fecha de venta en el mes.',cols:OC.vent,rows:[...V].sort((a,b)=>(a.fechaVenta||'').localeCompare(b.fechaVenta||''))})}
+  else{const P=S.cosecha.filter(enMes),V=S.ventas_pl.filter(enMes);prod=kpiO('jenf',nf(sum(P,cosTot('cajas')),0),`Cajas cosechadas · ${nf(sum(P,cosTot('rac')),0)} racimos`,()=>({mod:'Matriz de costo de producción Plátano › Cosecha',ruta:'platano-costos',per,calc:'Suma de cajas y racimos de los registros de cosecha del mes.',cols:[{k:'fecha',l:'Fecha',f:fdate},{k:'lote',l:'Lote'},{k:'racimos',l:'Racimos',n:1,s:1,f:v=>nf(v,0)},{k:'cajas',l:'Cajas',n:1,s:1,f:v=>nf(v,0)}],rows:[...P].sort(porFecha)}));vent=sum(V,v=>ventaTot(v));
+   var ventO=()=>({mod:'Matriz de costo de producción Plátano › Ventas',ruta:'platano-costos',per,calc:'Suma del total neto (cajas × precio menos retención y gastos) de las ventas del mes.',cols:[{k:'fecha',l:'Fecha',f:fdate},{k:'cliente',l:'Cliente'},{k:'cajas',l:'Cajas',n:1,s:1,f:v=>nf(v,0)},{k:'precio',l:'Precio',n:1,f:money},{l:'Neto',n:1,s:1,v:r=>ventaTot(r),f:money}],rows:[...V].sort(porFecha)})}
   const pend=S.actividades.filter(a=>a.finca===f&&a.estado==='Pendiente').length;
   const top=pivot(A.filter(a=>a.total>0),a=>a.actividad,{t:a=>a.total}).sort((a,b)=>b.t-a.t).slice(0,6).map(x=>({l:x.k,v:x.t,f:money}));
   const k6=[];{let [y,mm]=mes.split('-').map(Number);for(let i=0;i<6;i++){k6.unshift(y+'-'+String(mm).padStart(2,'0'));if(--mm<1){mm=12;y--}}}
   const serie=k6.map(k=>({k,v:sum(S.actividades.filter(a=>a.finca===f&&(a.fecha||'').startsWith(k)),a=>a.total)}));
-  const kpi=(ic,html)=>html.replace('<div class="kpi">',`<div class="kpi"><span class="kic">${ico(ic)}</span>`);
   return `<div class="card fcard f-${f}"><div class="row" style="justify-content:space-between"><span class="tag ${FINCAS[f].cls}"><span class="dot ${FINCAS[f].dot}"></span>Finca ${FINCAS[f].n} · ${FINCAS[f].lugar}</span>${pend&&esAsis()?`<a href="#revision" class="st s-Pendiente">${pend} actividades por revisar</a>`:''}</div>
-  <div class="grid g4 kpis" style="margin:14px 0">${kpi('pagos',`<div class="kpi"><b>${money(sum(A,a=>a.total))}</b><span>Mano de obra · ${nf(sum(A,a=>a.jornal))} jornales</span></div>`)}${kpi(f==='palma'?'prod':'jenf',prod)}${kpi('jres',`<div class="kpi"><b>${money(vent)}</b><span>Ventas netas del mes</span></div>`)}${kpi('costos',`<div class="kpi"><b>${money(sum(C,c=>c.total))}</b><span>Costos registrados</span></div>`)}</div>
+  <div class="grid g4 kpis" style="margin:14px 0">${kpiO('pagos',money(sum(A,a=>a.total)),`Mano de obra · ${nf(sum(A,a=>a.jornal))} jornales`,()=>({mod:'Control de actividades diarias',ruta:f+'-act',per,calc:`Suma de las columnas Total y Jornal de las actividades de ${Fn} con fecha en el mes.`,cols:OC.act,rows:[...A].sort(porFecha)}))}${prod}${kpiO('jres',money(vent),'Ventas netas del mes',ventO)}${kpiO('costos',money(sum(C,c=>c.total)),'Costos registrados',()=>({mod:'Matriz de costo de producción '+Fn,ruta:f+'-costos',per,calc:`Suma de la columna Total de los costos de ${Fn} con fecha en el mes.`,cols:OC.cost,rows:[...C].sort(porFecha)}))}</div>
   <div class="dash2"><div><h3>Mano de obra por actividad</h3>${barras(top,f==='platano'?'y':'')}</div><div><h3>Mano de obra · últimos 6 meses</h3>${columnas(serie,mes)}</div></div></div>`};
  m.innerHTML=`<div class="head"><div><h1>Panel general</h1><p class="mute" style="margin:0">Bienvenido(a), ${esc(ME.nombre.split(' ')[0])}. Resumen del mes por finca.</p></div><label style="width:200px">Mes<select id="pmes">${meses.map(x=>`<option value="${x}" ${x===mes?'selected':''}>${MESES[+x.slice(5)-1]} ${x.slice(0,4)}</option>`).join('')}</select></label></div>
  ${CFG.modo!=='supabase'?'<div class="note">Versión de prueba: lo que se registre aquí queda guardado solo en este navegador. Al conectar la base de datos compartida, todos los usuarios verán la misma información.</div>':''}
  <div class="grid">${['palma','platano'].filter(f=>can('act',f,false)||can('prod',f,false)).map(card).join('')}</div>
  ${esAsis()?`<div class="card" style="margin-top:12px"><h2>Últimos registros de los responsables de campo</h2><div id="ult"></div></div>`:''}`;
- $('#pmes').onchange=e=>{PAN.mes=e.target.value;vInicio(m)};
+ $('#pmes').onchange=e=>{PAN.mes=e.target.value;vInicio(m)};bindOrig(m);
  if(esAsis()){const U=S.actividades.filter(a=>a.creadoPor!=='Histórico Excel').sort((a,b)=>(b.creadoEn||'').localeCompare(a.creadoEn||'')).slice(0,12);
   $('#ult').innerHTML=U.length?tabla(colsAct(true),U,{foot:false,click:1}):'<p class="mute">Aún no hay registros nuevos. Aquí aparecerán las actividades que ingresen Ramiro Sánchez y Leonardo Freire.</p>';bindTabla($('#ult'),id=>formAct(S.actividades.find(a=>a.id===id).finca,id,()=>vInicio(m)),()=>{})}}
+
+/* ============ ESTADÍSTICAS (gráficos propios en SVG, sin librerías) ============ */
+const EST={tab:'',sem:12,meses:12,plazo:+(localStorage.getItem('insuplat_plazo')||8),fin:'ambas',desde:'',hasta:'',med:'total'};
+const lnum=l=>String(l||'').replace(/^Lote\s*/i,'').trim();
+const niceStep=v=>{if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v))),n=v/p;return (n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p};
+const fAx=v=>Math.abs(v)>=10000?nf(v/1000,0)+' k':nf(v,Math.abs(v)<10&&v%1?1:0);
+const fdm=s=>{const d=pd(s);return d?pad(d.getDate())+'/'+pad(d.getMonth()+1):''};
+const mesLbl=k=>MESES[+k.slice(5)-1].slice(0,3)+' '+k.slice(2,4);
+const mesLargo=k=>MESES[+k.slice(5)-1]+' '+k.slice(0,4);
+const diasEntre=(a,b)=>{const x=pd(a),y=pd(b);return x&&y?Math.round((y-x)/864e5):0};
+const ultMeses=(n,hasta=today().slice(0,7))=>{const o=[];let [y,m]=hasta.split('-').map(Number);for(let i=0;i<n;i++){o.unshift(y+'-'+pad(m));if(--m<1){m=12;y--}}return o};
+
+/* --- tooltip único --- */
+function vtip(){let t=$('#vtip');if(!t){t=document.createElement('div');t.id='vtip';t.setAttribute('role','tooltip');document.body.append(t)}return t}
+function bindTips(root){const t=vtip();root.querySelectorAll('[data-tip]').forEach(h=>{
+ const show=e=>{t.innerHTML=h.dataset.tip;t.classList.add('on');const r=t.getBoundingClientRect();let x=(e.clientX??h.getBoundingClientRect().left)+14,y=(e.clientY??h.getBoundingClientRect().top)+14;if(x+r.width>innerWidth-8)x-=r.width+28;if(y+r.height>innerHeight-8)y-=r.height+28;t.style.left=Math.max(8,x)+'px';t.style.top=Math.max(8,y)+'px';
+  root.querySelectorAll('.band.on').forEach(b=>b.classList.remove('on'));h.classList.add('on')};
+ h.onmousemove=show;h.onclick=show;h.onmouseleave=()=>{t.classList.remove('on');h.classList.remove('on')}})}
+addEventListener('scroll',()=>$('#vtip')?.classList.remove('on'),{passive:true});
+
+/* --- gráfico de columnas (agrupadas o apiladas) con línea y referencia opcionales ---
+ o={cats:[{l:'S50',t:'Semana 50 · 14/12–20/12'}],series:[{n,c,v:[]}],stack,line:{n,v},ref:{n,v},fmt,ax,h,label:'last'} */
+function grafico(o){return `<div class="gfx" data-g="${GFX.push(o)-1}"></div>`}
+let GFX=[];
+function pintaGraficos(root){root.querySelectorAll('.gfx').forEach(el=>{const o=GFX[+el.dataset.g];if(o)dibuja(el,o)});bindTips(root)}
+function dibuja(el,o){const W=Math.max(280,el.clientWidth||600),H=o.h||230,ml=50,mr=o.ref?14:10,mt=o.label?22:12,mb=28;const pw=W-ml-mr,ph=H-mt-mb,n=o.cats.length;
+ const fmt=o.fmt||(v=>nf(v)),ax=o.ax||fAx;
+ const tops=o.cats.map((_,i)=>o.stack?o.series.reduce((s,x)=>s+Math.max(0,num(x.v[i])),0):Math.max(0,...o.series.map(x=>num(x.v[i]))));
+ const mx=Math.max(...tops,...(o.line?o.line.v.map(num):[0]),o.ref?num(o.ref.v)*1.08:0,0)||1;const step=niceStep(mx/4),top=step*Math.ceil(mx/step-1e-9);
+ const Y=v=>mt+ph-(num(v)/top)*ph,bw=pw/n,ns=o.stack?1:o.series.length,gw=Math.max(3,Math.min(24,(bw*.72-(ns-1)*2)/ns)),grpW=ns*gw+(ns-1)*2;
+ const rb=(x,y0,w,h,round=true)=>{if(h<=.5)return '';const r=round?Math.min(4,h,w/2):0;return `M${x},${y0+h}V${y0+r}Q${x},${y0} ${x+r},${y0}H${x+w-r}Q${x+w},${y0} ${x+w},${y0+r}V${y0+h}Z`};
+ let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria||'Gráfico')}">`;
+ for(let t=0;t<=top+1e-9;t+=step)s+=`<line x1="${ml}" x2="${W-mr}" y1="${Y(t)}" y2="${Y(t)}" class="gl"/><text x="${ml-8}" y="${Y(t)+4}" class="ax" text-anchor="end">${esc(ax(t))}</text>`;
+ const every=Math.ceil(44/bw);
+ o.cats.forEach((c,i)=>{const cx=ml+bw*i+bw/2;s+=`<rect class="band" x="${ml+bw*i}" y="${mt}" width="${bw}" height="${ph}" data-tip="${esc(tipHTML(o,i))}"/>`;
+  if(o.stack){let cum=0;o.series.forEach((x,j)=>{const v=Math.max(0,num(x.v[i]));if(!v)return;const y1=Y(cum+v),y0=Y(cum);const last=!o.series.slice(j+1).some(z=>num(z.v[i])>0);const gap=cum>0?2:0;s+=`<path d="${rb(cx-gw/2,y1,gw,y0-y1-gap,last)}" fill="${x.c}" pointer-events="none"/>`;cum+=v})}
+  else o.series.forEach((x,j)=>{const v=num(x.v[i]);const x0=cx-grpW/2+j*(gw+2);s+=`<path d="${rb(x0,Y(v),gw,Y(0)-Y(v))}" fill="${x.c}" pointer-events="none" ${o.hi!=null&&o.hi!==i&&!x.fijo?'opacity=".45"':''}/>`});
+  if(i%every===0||i===n-1&&n-1-(Math.floor((n-1)/every)*every)>=every/2)s+=`<text x="${cx}" y="${H-8}" class="ax" text-anchor="middle">${esc(c.l)}</text>`});
+ if(o.ref){const y=Y(o.ref.v);s+=`<line x1="${ml}" x2="${W-mr}" y1="${y}" y2="${y}" class="ref" pointer-events="none"/><text x="${W-mr}" y="${y-6}" class="refl" text-anchor="end">${esc(o.ref.n)}: ${esc(fmt(o.ref.v))}</text>`}
+ if(o.line){const pts=o.line.v.map((v,i)=>v==null?null:[ml+bw*i+bw/2,Y(v)]).filter(Boolean);if(pts.length>1){s+=`<polyline points="${pts.map(p=>p.join(',')).join(' ')}" class="tline" pointer-events="none"/>`;const p=pts[pts.length-1];s+=`<circle cx="${p[0]}" cy="${p[1]}" r="4" class="tdot" pointer-events="none"/>`}}
+ if(o.label){const i=o.label==='last'?n-1:o.label;const cx=ml+bw*i+bw/2;const v=o.stack?tops[i]:num(o.series[0].v[i]);if(v)s+=`<text x="${cx}" y="${Y(v)-7}" class="vl" text-anchor="middle">${esc((o.fmtCorto||ax)(v))}</text>`}
+ el.innerHTML=s+'</svg>'+(o.series.length+(o.line?1:0)>1?leyenda(o):'')}
+function leyenda(o){return `<div class="leg">${o.series.map(x=>`<span><i style="background:${x.c}"></i>${esc(x.n)}</span>`).join('')}${o.line?`<span><i class="ln"></i>${esc(o.line.n)}</span>`:''}${o.ref?`<span><i class="rf"></i>${esc(o.ref.n)}</span>`:''}</div>`}
+function tipHTML(o,i){const f=o.fmt||(v=>nf(v));const c=o.cats[i];let h=`<b>${esc(c.t||c.l)}</b>`;o.series.forEach(x=>h+=`<div><i style="background:${x.c}"></i>${esc(x.n)}<span>${esc(f(num(x.v[i])))}</span></div>`);
+ if(o.stack&&o.series.length>1)h+=`<div class="tt"><i></i>Total<span>${esc(f(o.series.reduce((s,x)=>s+num(x.v[i]),0)))}</span></div>`;
+ if(o.line&&o.line.v[i]!=null)h+=`<div><i class="ln"></i>${esc(o.line.n)}<span>${esc(f(o.line.v[i]))}</span></div>`;if(c.x)h+=`<div class="small">${esc(c.x)}</div>`;return h}
+function tablaDe(o,cab='Período'){const f=o.fmt||(v=>nf(v));const cols=[{l:cab,v:r=>r.t},...o.series.map((x,j)=>({l:x.n,n:1,s:!o.noSum,v:r=>r.v[j],f})),...(o.line?[{l:o.line.n,n:1,v:r=>r.ln,f:v=>v==null||v===''?'':f(v)}]:[])];
+ const rows=o.cats.map((c,i)=>({t:c.t||c.l,v:o.series.map(x=>num(x.v[i])),ln:o.line?o.line.v[i]:null}));return `<details class="tv noprint"><summary>Ver tabla de datos</summary>${tabla(cols,rows,{stack:false})}</details>`}
+
+/* --- «¿De dónde sale?»: el origen se calcula recién al pulsar, con los datos ya cargados --- */
+let ORIG=[];
+const kpiO=(ic,val,lab,orig,extra='')=>`<div class="kpi"><span class="kic">${ico(ic)}</span><b>${val}</b><span>${lab}${extra} ${orig?`<button class="orig" data-o="${ORIG.push(orig)-1}" title="¿De dónde sale?" aria-label="¿De dónde sale esta cifra?">?</button>`:''}</span></div>`;
+function bindOrig(root){root.querySelectorAll('[data-o]').forEach(b=>b.onclick=e=>{e.stopPropagation();const o=ORIG[+b.dataset.o]();verOrigen(o)})}
+function verOrigen(o){const rows=o.rows||[];
+ modal('¿De dónde sale esta cifra?',`<div class="orig-h"><div><span class="mute small">Módulo</span><br><b>${esc(o.mod)}</b></div><div><span class="mute small">Período</span><br><b>${esc(o.per||'Todo')}</b></div><div><span class="mute small">Registros usados</span><br><b>${nf(rows.length,0)}</b></div></div>
+ <p class="note">${esc(o.calc)}</p>${rows.length?tabla(o.cols,rows,{stack:false,per:50}):'<p class="mute">No hay registros para este cálculo.</p>'}`,
+ [...(o.ruta?[{l:'Abrir '+o.mod.split(' › ')[0],c:'ghost',f:()=>{if(o.antes)o.antes();location.hash=o.ruta}}]:[]),{l:'Listo',c:'pri',f:()=>{}}]);
+ const db=dlg.querySelector('.db');bindTabla(db,()=>{},()=>{})}
+const OC={ // columnas de origen por tipo de registro
+ prod:[{k:'fecha',l:'Fecha prod.',f:fdate},{k:'lote',l:'Lote'},{k:'kg',l:'Kg',n:1,s:1,f:v=>nf(v,0)},{k:'racimos',l:'Racimos',n:1,s:1,f:v=>nf(v,0)},{k:'factura',l:'Factura',f:v=>v?String(v).slice(-3):''}],
+ vent:[{k:'factura',l:'Factura',f:v=>v?String(v).slice(-3):''},{k:'fechaVenta',l:'Fecha venta',f:fdate},{k:'lote',l:'Lote'},{k:'tonVenta',l:'Ton',n:1,f:v=>nf(v,3)},{k:'precioVenta',l:'$/t',n:1,f:money},{k:'cobrar',l:'Neto a cobrar',n:1,s:1,f:money},{k:'fechaPago',l:'Fecha pago',f:v=>v?fdate(v):'Pendiente'}],
+ cost:[{k:'fecha',l:'Fecha',f:fdate},{l:'Lote',v:r=>r.lote?'Lote '+lnum(r.lote):'General'},{k:'tipo',l:'Tipo de costo'},{k:'detalle',l:'Detalle'},{k:'total',l:'Total',n:1,s:1,f:money}],
+ pol:[{k:'n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'lote',l:'Lote'},{k:'flores',l:'Flores',n:1,s:1,f:v=>nf(v,0)},{k:'fCorte',l:'Fecha de corte',f:fdate},{k:'tot',l:'Racimos cortados',n:1,s:1,f:v=>nf(v,0)}],
+ act:[{k:'fecha',l:'Fecha',f:fdate},{k:'finca',l:'Finca',f:v=>FINCAS[v]?.n},{k:'lote',l:'Lote'},{k:'trabajador',l:'Trabajador'},{k:'actividad',l:'Actividad'},{k:'jornal',l:'Jornal',n:1,s:1},{k:'total',l:'Total',n:1,s:1,f:money}]};
+const porFecha=(a,b)=>(a.fecha||'').localeCompare(b.fecha||'');
+
+/* --- vista --- */
+function vEst(m){const re=()=>vEst(m);GFX=[];ORIG=[];
+ const T=[];if(can('prod','palma',false)){T.push(['prod','Producción Palma'],['vent','Ventas y cobros']);}if(can('costos','palma',false))T.push(['cost','Costos por lote']);if(can('polin','palma',false))T.push(['pol','Polinización']);if(can('act','palma',false)||can('act','platano',false))T.push(['jor','Jornales']);
+ if(!T.find(t=>t[0]===EST.tab))EST.tab=T[0]?.[0];
+ m.innerHTML=`<div class="head"><div><h1>Estadísticas</h1><p class="mute" style="margin:0">Gráficos calculados con los datos ya registrados. Toque una barra para ver el detalle y el botón <span class="orig ej">?</span> para saber de dónde sale cada cifra.</p></div></div>`+tabs(T,EST.tab)+'<div id="est"></div>';
+ bindTabs(m,t=>{EST.tab=t;re()});const out=$('#est');
+ ({prod:estProd,vent:estVent,cost:estCost,pol:estPol,jor:estJor})[EST.tab]?.(out,re);
+ pintaGraficos(out);bindOrig(out)}
+addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(()=>{const e=$('#est');if(e&&GFX.length)pintaGraficos(e)},150)});
+const C1='var(--s1)',C2='var(--s2)',C3='var(--s3)';
+const selHTML=(id,l,ops,v)=>`<label>${esc(l)}<select id="${id}">${ops.map(([k,t])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+const delta=(a,b,inv)=>{if(!b)return '';const p=(a-b)/b*100;const up=p>=0;return ` <em class="dl ${(up!==!!inv)?'up':'dn'}">${up?'▲':'▼'} ${nf(Math.abs(p),1)} %</em>`};
+
+/* 1. Producción Palma por semana */
+function semanasPalma(P,N){if(!P.length)return [];let last=P.reduce((m,r)=>r.fecha>m?r.fecha:m,'');if(today()>last&&diasEntre(last,today())<7)last=today();const d=pd(last);{const k0=skXL(last);for(let i=0;i<7;i++){const n=new Date(d);n.setDate(n.getDate()+1);const sn=n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate());if(skXL(sn)!==k0)break;d.setTime(n.getTime())}}const out=[],idx=new Map();
+ for(let g=0;out.length<=N+3&&g<800;g++){const s=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());const k=skXL(s);if(!idx.has(k)){idx.set(k,{k,sem:semXL(s),y:d.getFullYear(),ini:s,fin:s});out.unshift(idx.get(k))}else idx.get(k).ini=s;d.setDate(d.getDate()-1)}
+ out.forEach(w=>{w.rows=P.filter(r=>r.sk===w.k);w.kg=sum(w.rows,r=>r.kg);w.rac=sum(w.rows,r=>r.racimos);w.prom=w.rac?w.kg/w.rac:0});
+ out.forEach((w,i)=>{const prev=out.slice(Math.max(0,i-3),i+1);w.tend=i>=3?sum(prev,x=>x.kg)/prev.length:null});return out.slice(-N)}
+function estProd(out,re){const P=filasPV();const W=semanasPalma(P,EST.sem);
+ if(!W.length){out.innerHTML='<div class="empty card">Aún no hay registros de producción.</div>';return}
+ const cats=W.map(w=>({l:'S'+w.sem,t:`Semana ${w.sem} · ${fdm(w.ini)} al ${fdm(w.fin)}/${w.y}`,x:`${w.rows.length} registros · ${nf(w.prom,1)} kg por racimo`}));
+ const u=W[W.length-1],enCurso=today()>=u.ini&&today()<=u.fin&&W.length>2;const a=enCurso?W[W.length-2]:u,b=W[W.indexOf(a)-1]||{kg:0,rac:0,prom:0,rows:[]};
+ const og=(w,campo)=>()=>({mod:'Reporte de producción y venta Palma › Resumen producción',ruta:'palma-prod',antes:()=>{TAB.prodpalma='rp'},per:`Semana ${w.sem} (${fdm(w.ini)} al ${fdm(w.fin)})`,calc:campo,cols:OC.prod,rows:[...w.rows].sort(porFecha)});
+ const lotes=pivot(W.flatMap(w=>w.rows),r=>r.lote||'Sin lote',{kg:r=>r.kg,rac:r=>r.racimos}).sort((x,y)=>lnum(x.k).localeCompare(lnum(y.k)));
+ const gKg={aria:'Kg de fruta por semana',cats,series:[{n:'Kg producidos',c:C1,v:W.map(w=>w.kg)}],line:{n:'Tendencia (promedio 4 semanas)',v:W.map(w=>w.tend==null?null:Math.round(w.tend))},fmt:v=>nf(v,0)+' kg',label:'last',h:250};
+ const gRac={aria:'Racimos por semana',cats,series:[{n:'Racimos',c:C1,v:W.map(w=>w.rac)}],fmt:v=>nf(v,0)+' racimos',label:'last',h:250};
+ out.innerHTML=`<div class="filters est-f">${selHTML('esem','Semanas a mostrar',[[8,'Últimas 8'],[12,'Últimas 12'],[26,'Últimas 26'],[52,'Último año']],EST.sem)}</div>
+ <div class="card"><h2 style="margin:0 0 4px">Semana ${a.sem} contra semana ${b.sem||'—'}</h2><p class="mute small" style="margin:0 0 12px">${fdm(a.ini)} al ${fdm(a.fin)} · última semana completa${enCurso?`. La semana ${u.sem} está en curso: ${nf(u.kg,0)} kg y ${nf(u.rac,0)} racimos hasta hoy.`:''}</p>
+ <div class="grid g4 kpis">${kpiO('prod',nf(a.kg,0)+' kg','Kg producidos'+delta(a.kg,b.kg),og(a,`Suma de la columna Kg de los registros de producción de la semana ${a.sem}. Semana ${b.sem}: ${nf(b.kg,0)} kg.`))}${kpiO('jres',nf(a.rac,0),'Racimos'+delta(a.rac,b.rac),og(a,`Suma de la columna Racimos de la semana ${a.sem}. Semana ${b.sem}: ${nf(b.rac,0)} racimos.`))}${kpiO('polin',nf(a.prom,1)+' kg','Peso promedio por racimo'+delta(a.prom,b.prom),og(a,`Kg de la semana (${nf(a.kg,0)}) ÷ racimos de la semana (${nf(a.rac,0)}). Semana ${b.sem}: ${nf(b.prom,1)} kg por racimo.`))}${kpiO('pagos',nf(a.kg/1000,2)+' t','Toneladas'+delta(a.kg,b.kg),og(a,`Kg de la semana ÷ 1000. Semana ${b.sem}: ${nf(b.kg/1000,2)} t.`))}</div></div>
+ <div class="dash2 est2"><div class="card"><h3>Kg producidos por semana</h3><p class="mute small">La línea muestra el promedio de las últimas 4 semanas para ver si la producción sube o baja.</p>${grafico(gKg)}${tablaDe(gKg,'Semana')}</div>
+ <div class="card"><h3>Producción por lote · últimas ${W.length} semanas</h3>${barras(lotes.map(x=>({l:x.k,v:x.kg,f:v=>nf(v,0)+' kg'})))}<p class="mute small" style="margin-top:10px">${lotes.map(x=>`${esc(x.k)}: ${nf(x.rac,0)} racimos · ${nf(x.rac?x.kg/x.rac:0,1)} kg/racimo`).join('<br>')}</p></div></div>
+ <div class="card" style="margin-top:12px"><h3>Racimos cosechados por semana</h3>${grafico(gRac)}${tablaDe(gRac,'Semana')}</div>`;
+ $('#esem').onchange=e=>{EST.sem=+e.target.value;re()}}
+
+/* 2. Ventas contra cuentas por cobrar, con alerta de vencidas */
+function estVent(out,re){const P=filasPV().filter(r=>r.factura);const hoy=today();const pl=EST.plazo;
+ const pri=P.reduce((m,r)=>r.fechaVenta&&r.fechaVenta<m?r.fechaVenta:m,'9999').slice(0,7);const M=ultMeses(EST.meses,(P.reduce((m,r)=>(r.fechaVenta||'')>m?r.fechaVenta:m,hoy.slice(0,7))||hoy).slice(0,7)).filter(k=>k>=pri);
+ const deM=k=>P.filter(r=>(r.fechaVenta||'').startsWith(k));
+ const pend=P.filter(r=>!r.fechaPago).map(r=>({...r,dias:diasEntre(r.fechaVenta||r.fecha,hoy)})).sort((a,b)=>b.dias-a.dias);const venc=pend.filter(r=>r.dias>pl);
+ const pag=P.filter(r=>r.fechaPago&&r.fechaVenta);const dprom=pag.length?sum(pag,r=>Math.max(0,diasEntre(r.fechaVenta,r.fechaPago)))/pag.length:0;
+ const mesAct=hoy.slice(0,7),VM=deM(mesAct);
+ const g={aria:'Ventas netas y saldo por cobrar por mes',cats:M.map(k=>({l:mesLbl(k),t:mesLargo(k),x:`${deM(k).length} facturas`})),series:[{n:'Ventas netas',c:C1,v:M.map(k=>sum(deM(k),r=>r.cobrar))},{n:'Por cobrar',c:C2,v:M.map(k=>sum(deM(k).filter(r=>!r.fechaPago),r=>r.cobrar))}],fmt:money,h:250};
+ const ogP=(rows,calc,per)=>()=>({mod:'Reporte de producción y venta Palma › Resumen de cuentas x cobrar',ruta:'palma-prod',antes:()=>{TAB.prodpalma='cxc'},per,calc,cols:OC.vent,rows});
+ out.innerHTML=`<div class="filters est-f">${selHTML('emes','Meses a mostrar',[[6,'Últimos 6'],[12,'Últimos 12']],EST.meses)}<label>Plazo de cobro (días)<input type="number" min="0" id="eplazo" value="${pl}" style="width:110px"></label></div>
+ ${venc.length?`<div class="alerta" role="alert"><span class="ai">!</span><div><b>${venc.length} ${venc.length===1?'factura vencida':'facturas vencidas'} por ${money(sum(venc,r=>r.cobrar))}</b><br><span class="small">Llevan más de ${pl} días sin cobrarse. La más antigua es la ${esc(String(venc[0].factura).slice(-3))} (${venc[0].dias} días).</span></div></div>`:`<div class="alerta okk" role="status"><span class="ai">✓</span><div><b>Sin facturas vencidas</b><br><span class="small">Ninguna factura pendiente pasa de ${pl} días.</span></div></div>`}
+ <div class="grid g4 kpis" style="margin:12px 0">${kpiO('pagos',money(sum(pend,r=>r.cobrar)),`Por cobrar · ${pend.length} facturas`,ogP(pend,'Suma del neto a cobrar (99 % del valor, descontada la retención del 1 %) de las facturas sin fecha de pago.','Facturas pendientes a hoy'))}
+ ${kpiO('revision',money(sum(venc,r=>r.cobrar)),`Vencidas · más de ${pl} días`,ogP(venc,`Facturas pendientes cuya fecha de venta tiene más de ${pl} días (plazo elegido arriba).`,'A hoy'))}
+ ${kpiO('jenf',nf(dprom,1)+' días','Días promedio de cobro',ogP(pag,'Promedio de los días entre la fecha de venta y la fecha de pago de las facturas ya cobradas.','Todas las facturas cobradas'))}
+ ${kpiO('jres',money(sum(VM,r=>r.cobrar)),`Ventas netas de ${MESES[+mesAct.slice(5)-1]}`,ogP(VM,'Suma del neto a cobrar de las facturas con fecha de venta en el mes actual.',mesLargo(mesAct)))}</div>
+ <div class="card"><h3>Ventas netas contra saldo por cobrar, por mes</h3><p class="mute small">Ventas netas = toneladas × precio menos la retención del 1 %. Por cobrar = parte de esas ventas que aún no tiene fecha de pago.</p>${grafico(g)}${tablaDe(g,'Mes')}</div>
+ <div class="card" style="margin-top:12px"><h3>Facturas pendientes de cobro</h3>${pend.length?tabla([...OC.vent.slice(0,6),{l:'Días',n:1,v:r=>r.dias,f:v=>nf(v,0)},{l:'Estado',h:r=>r.dias>pl?`<span class="st s-Observado">Vencida</span>`:`<span class="st s-Pendiente">Al día</span>`}],pend,{stack:true}):'<p class="mute">No hay facturas pendientes.</p>'}</div>`;
+ $('#emes').onchange=e=>{EST.meses=+e.target.value;re()};$('#eplazo').onchange=e=>{EST.plazo=Math.max(0,Math.round(num(e.target.value)));try{localStorage.setItem('insuplat_plazo',EST.plazo)}catch(_){}re()}}
+
+/* 3. Costo por tonelada y por lote (Palma) */
+function estCost(out,re){const C=S.costos.filter(c=>c.finca==='palma'),P=filasPV();
+ const meses=uniq([...C.map(c=>(c.fecha||'').slice(0,7)),...P.map(p=>(p.fecha||'').slice(0,7))]).sort();
+ if(!meses.length){out.innerHTML='<div class="empty card">Aún no hay costos registrados.</div>';return}
+ const mc=uniq(C.map(c=>(c.fecha||'').slice(0,7))).sort();const d=EST.desde&&meses.includes(EST.desde)?EST.desde:(mc[0]||meses[0]),h=EST.hasta&&meses.includes(EST.hasta)?EST.hasta:(mc[mc.length-1]||meses[meses.length-1]);
+ const en=r=>{const k=(r.fecha||'').slice(0,7);return k>=d&&k<=h};const Cs=C.filter(en),Ps=P.filter(en);const per=d===h?mesLargo(d):`${mesLargo(d)} a ${mesLargo(h)}`;
+ const lotes=uniq([...CAT('palma').lotes,...Cs.map(c=>lnum(c.lote)),...Ps.map(p=>lnum(p.lote))]).sort();
+ const tipos=uniq(Cs.map(c=>c.tipo||'Sin tipo')).sort();const cols3=[C1,C2,C3,'var(--s4)','var(--s5)'];
+ const L=lotes.map(l=>{const cs=Cs.filter(c=>lnum(c.lote)===l),ps=Ps.filter(p=>lnum(p.lote)===l);const cost=sum(cs,c=>c.total),t=sum(ps,p=>p.kg)/1000;return {l,cs,ps,cost,t,ct:t?cost/t:0}});
+ const gen=Cs.filter(c=>!lnum(c.lote));const costT=sum(Cs,c=>c.total),tonT=sum(Ps,p=>p.kg)/1000,precio=tonT?sum(Ps,p=>num(p.kg)/1000*num(p.precio))/tonT:0;
+ const ogC=(cs,ps,calc)=>()=>({mod:'Matriz de costo de producción Palma',ruta:'palma-costos',per,calc,cols:OC.cost,rows:[...cs].sort(porFecha)});
+ const ogT=(ps,calc)=>()=>({mod:'Reporte de producción y venta Palma',ruta:'palma-prod',per,calc,cols:OC.prod,rows:[...ps].sort(porFecha)});
+ const gCT={aria:'Costo por tonelada por lote',cats:L.map(x=>({l:'Lote '+x.l,x:`Costo ${money(x.cost)} ÷ ${nf(x.t,2)} t`})),series:[{n:'Costo por tonelada',c:C1,v:L.map(x=>r2(x.ct))}],ref:precio?{n:'Precio de venta promedio',v:r2(precio)}:null,fmt:money,ax:v=>'$'+fAx(v),h:240,noSum:1};
+ const gTip={aria:'Costo por lote según tipo',cats:L.map(x=>({l:'Lote '+x.l})),series:tipos.map((t,i)=>({n:t.replace(/^\d+\.\d+\.\s*/,''),c:cols3[i]||'var(--mute)',v:L.map(x=>sum(x.cs.filter(c=>(c.tipo||'Sin tipo')===t),c=>c.total))})),stack:1,fmt:money,ax:v=>'$'+fAx(v),h:240};
+ const MM=meses.filter(k=>k>=d&&k<=h);const gM={aria:'Costo por tonelada por mes',cats:MM.map(k=>{const c=sum(Cs.filter(x=>(x.fecha||'').startsWith(k)),x=>x.total),t=sum(Ps.filter(x=>(x.fecha||'').startsWith(k)),x=>x.kg)/1000;return {l:mesLbl(k),t:mesLargo(k),x:`Costo ${money(c)} · ${nf(t,2)} t`}}),
+  series:[{n:'Costo por tonelada',c:C1,v:MM.map(k=>{const c=sum(Cs.filter(x=>(x.fecha||'').startsWith(k)),x=>x.total),t=sum(Ps.filter(x=>(x.fecha||'').startsWith(k)),x=>x.kg)/1000;return t?r2(c/t):0})}],ref:precio?{n:'Precio de venta promedio',v:r2(precio)}:null,fmt:money,ax:v=>'$'+fAx(v),h:230,noSum:1};
+ out.innerHTML=`<div class="filters est-f">${selHTML('ed','Desde',meses.map(k=>[k,mesLargo(k)]),d)}${selHTML('eh','Hasta',meses.map(k=>[k,mesLargo(k)]),h)}</div>
+ <p class="mute small" style="margin:-4px 0 12px">Por defecto se toman los meses que tienen costos registrados (${esc(mc.length?mesLargo(mc[0])+' a '+mesLargo(mc[mc.length-1]):'—')}), para comparar costos y toneladas del mismo período.</p><div class="grid g4 kpis" style="margin-bottom:12px">${kpiO('costos',money(costT),'Costo total de Palma',ogC(Cs,Ps,'Suma de la columna Total de la Matriz de costo de producción Palma en el período.'))}${kpiO('prod',nf(tonT,2)+' t','Toneladas producidas',ogT(Ps,'Suma de Kg ÷ 1000 de los registros de producción del período.'))}
+ ${kpiO('pagos',money(tonT?costT/tonT:0),'Costo por tonelada',ogC(Cs,Ps,`Costo total (${money(costT)}) ÷ toneladas producidas (${nf(tonT,2)} t) del mismo período.`))}${kpiO('jres',money(precio-(tonT?costT/tonT:0)),`Margen por tonelada · precio ${money(precio)}`,ogT(Ps,`Precio de venta promedio ponderado (${money(precio)}/t: suma de toneladas × precio ÷ toneladas) menos el costo por tonelada (${money(tonT?costT/tonT:0)}).`))}</div>
+ <div class="dash2 est2"><div class="card"><h3>Costo por tonelada en cada lote</h3><p class="mute small">Costo del lote ÷ toneladas del lote. Si la barra pasa la línea punteada, ese lote cuesta más de lo que se vende.</p>${grafico(gCT)}${tablaDe(gCT,'Lote')}</div>
+ <div class="card"><h3>Costo de cada lote según tipo</h3>${grafico(gTip)}${tablaDe(gTip,'Lote')}</div></div>
+ <div class="card" style="margin-top:12px"><h3>Costo por tonelada, mes a mes</h3>${grafico(gM)}${tablaDe(gM,'Mes')}${gen.length?`<p class="mute small">${gen.length} costos sin lote (${money(sum(gen,c=>c.total))}) entran en el total pero no en el gráfico por lote.</p>`:''}</div>
+ <div class="card" style="margin-top:12px"><h3>Detalle por lote</h3>${tabla([{l:'Lote',v:r=>'Lote '+r.l},{l:'Costo',n:1,s:1,v:r=>r.cost,f:money},{l:'Toneladas',n:1,s:1,v:r=>r.t,f:v=>nf(v,2)},{l:'Costo por tonelada',n:1,v:r=>r.ct,f:money},{l:'Origen',h:r=>`<button class="orig" data-o="${ORIG.push(ogC(r.cs,r.ps,`Costos del lote ${r.l} en el período (${money(r.cost)}) ÷ ${nf(r.t,2)} t producidas en el lote.`))-1}" aria-label="¿De dónde sale?">?</button>`}],L,{stack:true})}</div>`;
+ $('#ed').onchange=e=>{EST.desde=e.target.value;re()};$('#eh').onchange=e=>{EST.hasta=e.target.value;re()}}
+
+/* 4. Polinización: flores contra racimos cortados por lote */
+function estPol(out,re){const P=filasPol();const hoy=today();
+ if(!P.length){out.innerHTML='<div class="empty card">Aún no hay registros de polinización.</div>';return}
+ const lotes=uniq(P.map(r=>r.lote||'Sin lote')).sort((a,b)=>(a==='Sin lote')-(b==='Sin lote')||a.localeCompare(b));
+ const L=lotes.map(l=>{const rs=P.filter(r=>(r.lote||'Sin lote')===l),madu=rs.filter(r=>r.fCorte&&r.fCorte<=hoy);return {l,rs,madu,fl:sum(rs,r=>r.flores),flm:sum(madu,r=>r.flores),cor:sum(rs,r=>r.tot)}});
+ const madu=P.filter(r=>r.fCorte&&r.fCorte<=hoy),flm=sum(madu,r=>r.flores),cor=sum(P,r=>r.tot);
+ const ogP=(rows,calc)=>()=>({mod:'Control de Polinización',ruta:'palma-polin',per:'Todos los registros',calc,cols:OC.pol,rows:rows.map(r=>r)});
+ const g={aria:'Flores en edad de corte y racimos cortados por lote',cats:L.map(x=>({l:x.l,x:`${x.flm?nf(x.cor/x.flm*100,1):0} % de las flores en edad de corte ya se cortó`})),series:[{n:'Flores en edad de corte',c:C1,v:L.map(x=>x.flm)},{n:'Racimos cortados',c:C2,v:L.map(x=>x.cor)}],fmt:v=>nf(v,0),h:250};
+ const M=ultMeses(12,P.reduce((m,r)=>(r.fecha||'')>m?r.fecha:m,'').slice(0,7)||hoy.slice(0,7));const gM={aria:'Flores polinizadas por mes',cats:M.map(k=>({l:mesLbl(k),t:mesLargo(k)})),series:[{n:'Flores polinizadas',c:C1,v:M.map(k=>sum(P.filter(r=>(r.fecha||'').startsWith(k)),r=>r.flores))}],fmt:v=>nf(v,0)+' flores',label:'last',h:230};
+ out.innerHTML=`<div class="grid g4 kpis" style="margin-bottom:12px">${kpiO('polin',nf(sum(P,r=>r.flores),0),'Flores polinizadas (total)',ogP(P,'Suma de la columna Flores polinizadas de todos los registros.'))}${kpiO('revision',nf(flm,0),'Flores en edad de corte',ogP(madu,'Flores de los registros cuya fecha de corte (fecha de polinización + 6 meses) ya llegó.'))}
+ ${kpiO('prod',nf(cor,0),'Racimos cortados',ogP(P.filter(r=>r.tot),'Suma de los cortes 1 a 8 de todos los registros.'))}${kpiO('jres',nf(flm?cor/flm*100:0,1)+' %','Aprovechamiento',ogP(madu,`Racimos cortados (${nf(cor,0)}) ÷ flores en edad de corte (${nf(flm,0)}).`))}</div>
+ <div class="dash2 est2"><div class="card"><h3>Flores contra racimos cortados, por lote</h3><p class="mute small">Solo se comparan las flores que ya cumplieron los 6 meses para el corte.</p>${grafico(g)}${tablaDe(g,'Lote')}</div>
+ <div class="card"><h3>Aprovechamiento por lote</h3>${barras(L.filter(x=>x.flm).map(x=>({l:x.l,v:x.cor/x.flm*100,f:v=>nf(v,1)+' %'})))}<p class="mute small" style="margin-top:10px">Racimos cortados ÷ flores en edad de corte.</p></div></div>
+ <div class="card" style="margin-top:12px"><h3>Flores polinizadas por mes</h3>${grafico(gM)}${tablaDe(gM,'Mes')}</div>`}
+
+/* 5. Jornales y mano de obra por actividad y trabajador */
+function estJor(out,re){const fins=['palma','platano'].filter(f=>can('act',f,false));const A0=S.actividades.filter(a=>fins.includes(a.finca)&&a.trabajador!=='Todo el personal');
+ const meses=uniq(A0.map(a=>(a.fecha||'').slice(0,7))).sort();if(!meses.length){out.innerHTML='<div class="empty card">Aún no hay actividades.</div>';return}
+ const h=EST.jh&&meses.includes(EST.jh)?EST.jh:meses[meses.length-1],d=EST.jd&&meses.includes(EST.jd)&&EST.jd<=h?EST.jd:(meses[meses.indexOf(h)-2]||meses[0]);
+ if(fins.length<2)EST.fin=fins[0];const sel=EST.fin==='ambas'?fins:[EST.fin];const med=EST.med,fm=v=>med==='dias'?nf(v,0)+' días':money(v);const mide=R=>med==='dias'?new Set(R.map(a=>a.fecha+'|'+a.trabajador)).size:sum(R,a=>a.total);const agrupa=(R,key)=>{const g=new Map();R.forEach(a=>{const k=key(a);if(!g.has(k))g.set(k,[]);g.get(k).push(a)});return [...g].map(([k,rs])=>({k,n:rs.length,v:mide(rs)})).sort((a,b)=>b.v-a.v)};
+ const A=A0.filter(a=>sel.includes(a.finca)&&(a.fecha||'').slice(0,7)>=d&&(a.fecha||'').slice(0,7)<=h);const per=d===h?mesLargo(d):`${mesLargo(d)} a ${mesLargo(h)}`;
+ const ogA=(rows,calc)=>()=>({mod:'Control de actividades diarias',ruta:(sel.length===1?sel[0]:'palma')+'-act',per,calc,cols:OC.act,rows:[...rows].sort(porFecha)});
+ const M=meses.filter(k=>k>=d&&k<=h);const gM={aria:'Mano de obra por mes y finca',cats:M.map(k=>({l:mesLbl(k),t:mesLargo(k)})),series:sel.map(f=>({n:'Finca '+FINCAS[f].n,c:f==='palma'?C1:C2,v:M.map(k=>mide(A.filter(a=>a.finca===f&&(a.fecha||'').startsWith(k))))})),fmt:fm,ax:med==='dias'?fAx:v=>'$'+fAx(v),h:230};
+ const bloque=f=>{const R=A.filter(a=>a.finca===f);const act=agrupa(R,a=>a.actividad),tr=agrupa(R,a=>a.trabajador);const y=f==='platano'?'y':'';
+  return `<div class="card fcard f-${f}"><span class="tag ${FINCAS[f].cls}"><span class="dot ${FINCAS[f].dot}"></span>Finca ${FINCAS[f].n} · ${FINCAS[f].lugar}</span>
+  <div class="grid g2 kpis" style="margin:12px 0">${kpiO('pagos',nf(new Set(R.map(a=>a.fecha+'|'+a.trabajador)).size,0),'Días trabajados',ogA(R,`Cada combinación distinta de fecha y trabajador cuenta como un día trabajado (actividades de ${FINCAS[f].n} en el período, sin las filas «Todo el personal»). Se usa esto y no la columna Jornal porque en las labores pagadas por unidad esa columna guarda la cantidad (plantas, flores, etc.).`))}${kpiO('jres',money(sum(R,a=>a.total)),`Mano de obra · ${uniq(R.map(a=>a.trabajador)).length} trabajadores`,ogA(R,`Suma de la columna Total (jornal × precio + bono) de las actividades de ${FINCAS[f].n} en el período.`))}</div>
+  <h3>Por actividad</h3>${barras(act.slice(0,10).map(x=>({l:x.k,v:x.v,f:fm})),y)}${act.length>10?`<p class="mute small">y ${act.length-10} ${act.length-10===1?'actividad':'actividades'} más (ver tabla).</p>`:''}
+  <h3 style="margin-top:18px">Por trabajador</h3>${barras(tr.slice(0,12).map(x=>({l:x.k,v:x.v,f:fm})),y)}${tr.length>12?`<p class="mute small">y ${tr.length-12} ${tr.length-12===1?'trabajador':'trabajadores'} más (ver tabla).</p>`:''}
+  <details class="tv noprint"><summary>Ver tabla de datos</summary>${tabla([{k:'k',l:'Trabajador'},{k:'n',l:'Registros',n:1,s:1},{k:'v',l:med==='dias'?'Días trabajados':'Valor pagado',n:1,s:1,f:fm}],tr,{stack:false})}${tabla([{k:'k',l:'Actividad'},{k:'n',l:'Registros',n:1,s:1},{k:'v',l:med==='dias'?'Días trabajados':'Valor pagado',n:1,s:1,f:fm}],act,{stack:false})}</details></div>`};
+ out.innerHTML=`<div class="filters est-f">${fins.length>1?selHTML('efin','Finca',[['ambas','Ambas fincas'],['palma','Palma'],['platano','Plátano']],EST.fin):''}${selHTML('ed','Desde',meses.map(k=>[k,mesLargo(k)]),d)}${selHTML('eh','Hasta',meses.map(k=>[k,mesLargo(k)]),h)}${selHTML('emed','Medir en',[['total','Valor pagado ($)'],['dias','Días trabajados']],med)}</div>
+ <div class="card" style="margin-bottom:12px"><h3>${med==='dias'?'Días trabajados':'Mano de obra pagada'} por mes${sel.length>1?', Palma contra Plátano':''}</h3>${grafico(gM)}${tablaDe(gM,'Mes')}</div>
+ <div class="grid ${sel.length>1?'g2':''} est-j">${sel.map(bloque).join('')}</div>`;
+ $('#efin')&&($('#efin').onchange=e=>{EST.fin=e.target.value;re()});$('#ed').onchange=e=>{EST.jd=e.target.value;re()};$('#eh').onchange=e=>{EST.jh=e.target.value;re()};$('#emed').onchange=e=>{EST.med=e.target.value;re()}}
 
 /* ============ ACTIVIDADES ============ */
 const estado=e=>`<span class="st s-${esc(e||'Pendiente')}">${esc(e||'Pendiente')}</span>`;
