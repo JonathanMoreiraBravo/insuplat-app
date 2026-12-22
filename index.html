@@ -234,26 +234,26 @@ dialog{border:0;border-radius:18px;box-shadow:0 30px 80px -20px rgb(0 0 0/.45)}
 dialog::backdrop{background:rgb(10 25 15/.55);backdrop-filter:blur(3px)}
 /* ingreso: verde del logo; las dos hojas del logo, en grande, son las dos fincas */
 #login{position:relative;isolation:isolate;overflow:hidden;min-height:100vh;min-height:100dvh;background:#006a39;color:#fff;font-family:Archivo,"Plus Jakarta Sans",system-ui,sans-serif;
- display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:48px clamp(40px,7vw,130px);align-items:center;padding:48px clamp(28px,7vw,130px) clamp(150px,22vh,240px)}
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,330px);gap:48px clamp(40px,7vw,130px);align-items:center;padding:48px clamp(28px,7vw,130px) clamp(150px,22vh,240px)}
 #login .hojas{position:absolute;z-index:-1;left:-6%;bottom:-1px;width:112%;height:auto;min-width:900px}
 #login .hojas .h1{fill:#f2b91d}#login .hojas .h2{fill:#1c8a52}
 #login .marca img{display:block;width:clamp(280px,27vw,430px);height:auto;margin-bottom:clamp(28px,5vh,56px)}
 #login .marca h1{font-size:clamp(34px,3.5vw,58px);line-height:1.08;font-weight:700;font-stretch:108%;letter-spacing:-.012em;margin:0;text-wrap:balance}
 #login .marca p{font-size:clamp(17px,1.25vw,21px);line-height:1.5;max-width:36ch;margin:18px 0 0;color:#e2f3e9}
-#login form{display:grid;gap:22px;background:var(--panel);color:var(--ink);padding:44px 40px 26px;border-radius:20px;box-shadow:0 24px 60px -20px rgb(0 30 15/.55)}
-#login form label{display:grid;gap:8px;font-size:17px;font-weight:600;color:var(--ink)}
-#login form input{font:500 19px/1.3 Archivo,system-ui,sans-serif;min-height:58px;padding:12px 16px;border-radius:12px;border:1.5px solid light-dark(#8fa698,#5b7264)}
+#login form{display:grid;gap:14px;background:var(--panel);color:var(--ink);padding:26px 24px 14px;border-radius:16px;box-shadow:0 24px 60px -20px rgb(0 30 15/.55)}
+#login form label{display:grid;gap:5px;font-size:14px;font-weight:600;color:var(--ink)}
+#login form input{font:500 16px/1.3 Archivo,system-ui,sans-serif;min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid light-dark(#8fa698,#5b7264)}
 #login form input:focus{border-color:light-dark(#006a39,#5fc48c);outline:3px solid light-dark(#006a3933,#5fc48c44);outline-offset:0;box-shadow:none}
-#login form button.pri{font:700 19px/1.2 Archivo,system-ui,sans-serif;min-height:58px;border-radius:12px;background:#006a39;color:#fff;box-shadow:none;margin-top:4px}
+#login form button.pri{font:700 16px/1.2 Archivo,system-ui,sans-serif;min-height:46px;border-radius:10px;background:#006a39;color:#fff;box-shadow:none;margin-top:4px}
 #login form button.pri:hover{background:#00552d}#login form button.pri:focus-visible{outline:3px solid #f2b91d;outline-offset:3px}
-#login #lerr{font-size:16px;font-weight:600}
-@media(max-width:900px){#login{grid-template-columns:minmax(0,480px);justify-content:center;align-content:start;gap:28px;padding:36px 22px 150px}
- #login .marca img{width:230px;margin-bottom:24px}#login .marca h1{font-size:30px}#login .marca p{display:none}#login form{padding:28px 22px 16px;gap:18px}#login .hojas{min-width:0;left:-30%;width:160%}}
-#login .cl{display:grid;gap:10px;justify-items:start}#login .cl label{width:100%}
-#lver{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-radius:10px;background:light-dark(#e6f2ea,#20352a);color:light-dark(#00552d,#a9dbb2);font:600 16px/1.2 Archivo,system-ui,sans-serif}
-#lver svg{width:20px;height:20px}#lver .tach{display:none}#lver[aria-pressed=true] .tach{display:block}#lver:hover{background:light-dark(#d5e9dc,#29443a)}#lver:focus-visible{outline:3px solid #f2b91d;outline-offset:2px}
+#login #lerr{font-size:14px;font-weight:600}
+@media(max-width:900px){#login{grid-template-columns:minmax(0,340px);justify-content:center;align-content:start;gap:28px;padding:36px 22px 150px}
+ #login .marca img{width:230px;margin-bottom:24px}#login .marca h1{font-size:30px}#login .marca p{display:none}#login form{padding:22px 20px 12px}#login .hojas{min-width:0;left:-30%;width:160%}}
+#login .cl{display:grid;gap:6px;justify-items:start}#login .cl label{width:100%}
+#lver{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 11px;border-radius:9px;background:light-dark(#e6f2ea,#20352a);color:light-dark(#00552d,#a9dbb2);font:600 13.5px/1.2 Archivo,system-ui,sans-serif}
+#lver svg{width:17px;height:17px}#lver .tach{display:none}#lver[aria-pressed=true] .tach{display:block}#lver:hover{background:light-dark(#d5e9dc,#29443a)}#lver:focus-visible{outline:3px solid #f2b91d;outline-offset:2px}
 #login #lerr{color:light-dark(#b3401f,#f19b80);margin:0}#login #lerr:empty{display:none}
-#login .ver{margin:-6px 0 6px;text-align:center;font-size:16px;font-weight:600;color:light-dark(#3d5145,#b4c4b9);font-variant-numeric:tabular-nums}
+#login .ver{margin:-4px 0 4px;text-align:center;font-size:13px;font-weight:600;color:light-dark(#3d5145,#b4c4b9);font-variant-numeric:tabular-nums}
 #lp[type=password]{-webkit-text-security:disc}
 #toast{border-radius:12px;box-shadow:var(--sh2)}
 /* estadísticas */
@@ -400,7 +400,7 @@ dialog table{font-size:12.5px}dialog th{font-size:10.5px}
     <p id="lerr" class="small" role="alert"></p>
     <p id="lpen" class="note small" hidden></p>
     <button class="pri" type="submit" id="lbtn">Ingresar</button>
-    <p class="ver">Versión 1.22122606</p>
+    <p class="ver">Versión 1.22122607</p>
     <details class="small mute" id="demoinfo"><summary>Versión de prueba: usuarios iniciales</summary><div id="demousers"></div></details>
   </form>
 </div>
@@ -413,7 +413,8 @@ dialog table{font-size:12.5px}dialog th{font-size:10.5px}
 <div id="toast"></div>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=t&&t.tHead?t.tHead.rows[0].cells[i]?.textContent||'':''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="config.js?v=4"></script>
-<script src="app.js?v=26"></script>
+<script src="navidad.js?v=1"></script>
+<script src="app.js?v=27"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))</script>
 </body>
 </html>
