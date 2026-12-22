@@ -1,11 +1,11 @@
-// Tema de temporada: letras con nieve y un duendecito, dibujos propios. Se enciende solo del 1 de diciembre al 6 de enero y después no hace nada.
+// Tema de temporada: letras con nieve y regalos (y un duendecito opcional), dibujos propios. Se enciende solo del 1 de diciembre al 6 de enero y después no hace nada.
 // No toca el ingreso ni la sesión: solo escucha lo que pasa en pantalla. Para quitarlo del todo: borrar este archivo,
 // su <script> en index.html, su línea en ARCHIVOS de sw.js y la llamada NAVIDAD en vInicio (app.js).
 (() => {
   const hoy = new Date(), mes = hoy.getMonth(), dia = hoy.getDate();
   if (!(mes === 11 || (mes === 0 && dia <= 6))) return;
 
-  const CON_DUENDE = true; // false: solo letras con nieve, acebo y copos
+  const CON_DUENDE = false; // false: solo letras con nieve, acebo y copos
 
   const css = `
 .nv-nieve{position:absolute;inset:0;overflow:hidden;pointer-events:none}
@@ -28,13 +28,16 @@
 .nv-arte{justify-self:center;width:100%;max-width:430px}
 .nv-arte .nv-cal{animation:nv-entra .8s .15s cubic-bezier(.2,1.4,.4,1) backwards}@keyframes nv-entra{from{transform:translateY(40px);opacity:0}}
 .nv-lema{width:max-content;margin:8px auto 0;padding:7px 26px;background:#fff;color:#a90f19;font:italic 700 17px/1.2 Archivo,system-ui,sans-serif;clip-path:polygon(0 0,100% 0,calc(100% - 11px) 50%,100% 100%,0 100%,11px 50%)}
+.nv-monton{width:190px;margin:14px auto 0;pointer-events:none}.nv-monton svg{display:block;width:100%;height:auto;overflow:visible}
+.brinca{transform-box:fill-box;transform-origin:50% 100%;animation:nv-brinca 5s ease-in-out infinite}@keyframes nv-brinca{0%,78%,100%{transform:none}82%,90%{transform:rotate(-5deg)}86%,94%{transform:rotate(5deg)}}
 #login.nv-tapa .cerrado{opacity:1;animation:none}#login.nv-tapa.nv-espia .cerrado.d{opacity:0}
-#login.nv-error .ceja{transform:translateY(5px)}#login.nv-error .nv-arte{animation:nv-niega .5s}
+#login.nv-error .ceja{transform:translateY(5px)}#login.nv-error .nv-cal{animation:nv-niega .5s}
 @keyframes nv-niega{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 #login{column-gap:clamp(28px,4vw,72px);grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,330px);padding-inline:clamp(28px,5vw,96px);padding-bottom:clamp(90px,14vh,170px)}
 #login .marca h1{font-size:clamp(28px,2.7vw,46px)}#login .marca img{width:clamp(240px,23vw,380px)}
 @media(max-width:1199px){#login{grid-template-columns:minmax(0,1fr) minmax(0,330px);row-gap:20px}#login .marca p{display:none}.nv-arte{grid-row:2;grid-column:1;max-width:300px}#login form{grid-row:1/3;grid-column:2}}
 @media(max-width:900px){#login{grid-template-columns:minmax(0,340px);row-gap:14px;padding:40px 22px 120px}#login .marca img{width:170px;margin:0 auto}#login .marca h1{display:none}.nv-arte,#login form{grid-row:auto;grid-column:auto}.nv-arte{max-width:230px}.nv-lema{font-size:14px;padding:5px 22px}}
+@media(max-width:900px){.nv-monton{position:absolute;left:0;right:0;bottom:10px;width:122px;margin:0 auto}}
 @media(max-width:900px) and (max-height:700px){.nv-arte{max-width:150px}.nv-lema{display:none}}
 /* panel */
 .nv-panel{position:relative;isolation:isolate;overflow:hidden;height:150px;margin-bottom:18px;border-radius:16px;background:#07432a;color:#fff}
@@ -53,8 +56,8 @@
 @keyframes nv-salta{40%{transform:translateY(-16px) rotate(8deg)}}
 .nv-regalo{position:absolute;bottom:20px;width:22px;height:22px;animation:nv-regalo .5s cubic-bezier(.3,1.5,.5,1) backwards}
 @keyframes nv-regalo{from{transform:translateY(-60px) rotate(-60deg);opacity:0}}
-@media(max-width:600px){.nv-panel{height:236px}.nv-txt{left:16px;right:16px;max-width:none}.nv-via{right:4px;width:345px;max-width:98%}}
-@media(prefers-reduced-motion:reduce){.nv-nieve i,.nv-luces g,.nv-cal,.nv-cal *,.nv-arte,.duende *,.nv-via button,.nv-panel .nv-via .nv-p,.nv-regalo{animation:none!important;transition:none!important}.nv-nieve i{top:var(--y)}}
+@media(max-width:600px){.nv-panel{height:236px}.nv-txt{left:16px;right:16px;max-width:none}.nv-via{right:4px;width:345px;max-width:98%}.nv-via button:not(.sube),.nv-via button:not(.sube) .nv-p{width:116px;height:97px}}
+@media(prefers-reduced-motion:reduce){.nv-nieve i,.nv-luces g,.nv-cal,.nv-cal *,.nv-arte,.duende *,.brinca,.nv-via button,.nv-panel .nv-via .nv-p,.nv-regalo{animation:none!important;transition:none!important}.nv-nieve i{top:var(--y)}}
 @media print{.nv-panel{display:none}}`;
   document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
 
@@ -130,7 +133,7 @@ ${con ? '' : baya(268, 88, 14) + baya(293, 88, 14) + baya(281, 70, 13)}</svg>`;
   // Franja del panel: el rótulo en una sola línea, el duende que se asoma y los regalos.
   const rotulo = fila2 => { const a = LETRAS.FELIZ.w; return `<svg class="nv-cal" viewBox="-10 -16 ${a + LETRAS[fila2].w + 60} 140" role="img" aria-label="Feliz ${fila2 === 'NAVIDAD' ? 'Navidad' : 'Año Nuevo'}"><g fill="#fff" stroke="#fff" stroke-width="32" stroke-linejoin="round">${LETRAS.FELIZ.l.map(a => `<path d="${a[0]}"/>`).join('')}<path transform="translate(${a + 38} 0)" d="${LETRAS[fila2].l.map(a => a[0]).join('')}"/></g>${palabra('FELIZ', 0, 0, 1, [VERDE])}${palabra(fila2, a + 38, 0, 1, [ROJO])}</svg>`; };
   const asomado = () => `<svg class="nv-p" viewBox="-6 -24 412 360" aria-hidden="true">${duende()}</svg>`;
-  const caja = (x, y, k, color) => `<g transform="translate(${x} ${y}) scale(${k})" stroke="${TINTA}" stroke-width="6" stroke-linejoin="round"><path d="M8 44h104v76H8z" fill="${color}"/><path d="M48 44h24v76H48z" fill="#f7c02c"/><path d="M0 24h120v26H0z" fill="${color}"/><path d="M46 24h28v26H46z" fill="#f7c02c"/><path d="M60 24C28 24 20-2 38-4S60 24 60 24 64-6 82-4 92 24 60 24Z" fill="#f7c02c"/></g>`;
+  const caja = (x, y, k, color) => `<g transform="translate(${x} ${y}) scale(${k})" stroke="${TINTA}" stroke-width="6" stroke-linejoin="round"><g class="brinca" style="animation-delay:-${(x % 7) * .9}s"><path d="M8 44h104v76H8z" fill="${color}"/><path d="M48 44h24v76H48z" fill="#f7c02c"/><path d="M0 24h120v26H0z" fill="${color}"/><path d="M46 24h28v26H46z" fill="#f7c02c"/><path d="M60 24C28 24 20-2 38-4S60 24 60 24 64-6 82-4 92 24 60 24Z" fill="#f7c02c"/></g></g>`;
   const regalos = () => `<svg class="nv-p" viewBox="-10 -16 360 300" aria-hidden="true">${caja(10, 110, 1.4, '#dc1f26')}${caja(190, 140, 1.15, '#3f9a2f')}${caja(100, 6, .95, '#fff')}${hoja(180, 150, 200, 1)}${hoja(200, 150, -20, 1)}${baya(182, 150, 12)}${baya(202, 152, 12)}${baya(192, 134, 12)}</svg>`;
 
   const nieve = (n, alto) => `<div class="nv-nieve" style="--alto:${alto}" aria-hidden="true">${Array.from({ length: n }, () => {
@@ -155,7 +158,7 @@ ${con ? '' : baya(268, 88, 14) + baya(293, 88, 14) + baya(281, 70, 13)}</svg>`;
     const hojas = login.querySelector('.hojas'), cumbre = hojas.cloneNode(true);
     cumbre.classList.add('nv-cumbre'); hojas.before(cumbre);
     login.insertAdjacentHTML('beforeend', nieve(innerWidth < 700 ? 16 : 34, '105vh') + luces(Math.max(screen.width, innerWidth)));
-    form.insertAdjacentHTML('beforebegin', `<div class="nv-arte">${calcomania(CON_DUENDE, fila2)}<p class="nv-lema">¡y buena cosecha!</p></div>`);
+    form.insertAdjacentHTML('beforebegin', `<div class="nv-arte">${calcomania(CON_DUENDE, fila2)}<p class="nv-lema">¡y buena cosecha!</p>${CON_DUENDE ? '' : `<div class="nv-monton">${regalos()}</div>`}</div>`);
     const cara = login.querySelector('.cabeza') || login.querySelector('.nv-arte'), pup = login.querySelector('.pup'), lc = form.querySelector('#lc'), lp = form.querySelector('#lp'), err = form.querySelector('#lerr');
     const mira = (x, y) => {
       if (!pup) return;
