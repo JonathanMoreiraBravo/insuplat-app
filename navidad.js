@@ -179,7 +179,8 @@ ${con ? '' : baya(268, 88, 14) + baya(293, 88, 14) + baya(281, 70, 13)}</svg>`;
   }
 
   /* ---- panel de la asistente de producción ---- */
-  const FRASES = ['El duende se lleva los regalos, pero los racimos quedan contados.', '¿Villancicos? Primero las actividades del día.', 'Dice que no le gusta la Navidad. Nadie le cree.', 'Ya revisó la bodega: falta el pavo.', 'Está verde, pero de la envidia.', 'Hoy no se roba la Navidad: está en inventario.'];
+  const FRASES = [...(CON_DUENDE ? ['El duende se lleva los regalos, pero los racimos quedan contados.', 'Dice que no le gusta la Navidad. Nadie le cree.', 'Está verde, pero de la envidia.'] : ['Que no falten buenos racimos en la mesa.', 'El mejor regalo: los racimos bien contados.']),
+    '¿Villancicos? Primero las actividades del día.', 'Hoy no se roba la Navidad: está en inventario.'];
   let frase = 0;
   const titulo = () => {
     if (mes === 0) return 'Que sea un año de buenos racimos';
