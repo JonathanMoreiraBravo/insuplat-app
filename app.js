@@ -79,7 +79,9 @@ const SB={tok:null,
  h(){return {apikey:CFG.supabaseKey,Authorization:'Bearer '+CFG.supabaseKey,'x-insuplat-token':this.tok||'','Content-Type':'application/json','Accept-Profile':CFG.esquema,'Content-Profile':CFG.esquema,Prefer:'return=representation'}},
  async q(path,opt={}){const r=await fetch(CFG.supabaseUrl+'/rest/v1/'+path,{...opt,headers:this.h()});if(!r.ok)throw new Error(await r.text());return r.status===204?null:r.json()},
  async rpc(f,args){return this.q('rpc/'+f,{method:'POST',body:JSON.stringify(args||{})})},
- async login(ced,cl){this.tok=null;const j=await this.rpc('login',{p_cedula:ced,p_clave:cl});if(!j||!j.token)return false;this.tok=j.token;SES.set({t:j.token,ced});return true}};
+ async login(ced,cl){this.tok=null;const j=await this.rpc('login',{p_cedula:ced,p_clave:cl});
+  this.aviso=j?.error==='bloqueado'?`Demasiados intentos fallidos. Espere ${j.minutos} ${j.minutos===1?'minuto':'minutos'} e intente de nuevo, o pida a la asistente de producción una clave nueva.`:'Usuario o clave incorrecta.'+(j?.quedan<=2?` Le ${j.quedan===1?'queda 1 intento':'quedan '+j.quedan+' intentos'} antes de bloquearse 15 minutos.`:'');
+  if(!j||!j.token)return false;this.tok=j.token;this.cambiar=!!j.cambiar;SES.set({t:j.token,ced});return true}};
 const SES={k:'insuplat_sesion',get(){try{return JSON.parse(localStorage.getItem(this.k))}catch(e){return null}},set(o){try{localStorage.setItem(this.k,JSON.stringify(o))}catch(e){}},del(){try{localStorage.removeItem(this.k)}catch(e){}document.documentElement.classList.remove('ses')}};
 const DB={
  async load(t){if(CFG.modo==='supabase'){const vistos=new Set(),out=[];const N=1000;for(let from=0;;from+=N){const p=await SB.q(t+'?select=id,d&order=id&limit='+N+'&offset='+from);let nuevos=0;for(const x of p)if(!vistos.has(x.id)){vistos.add(x.id);out.push({...x.d,id:x.id});nuevos++}if(p.length<N||!nuevos)break}S[t]=out}else S[t]=LS.get(t)||[];return S[t]},
@@ -125,8 +127,9 @@ function stockLocal(t,id,r){if(t!=='actividades'&&t!=='compras')return;const k=t
  if(t==='compras')LS.set('compras',S.compras);LS.set('movs',S.movs)}
 
 /* ============ datos iniciales ============ */
-const USU0=[['Ximena Burgos','Asistente de producción','asistente'],['Ramiro Sánchez','Responsable de cultivo y producción de palma','resp_palma'],['Leonardo Freire','Responsable de cultivo y producción de plátano','resp_platano'],['Luis Zambrano','Gerente','gerente'],['Pamela Moreira','Contadora','contadora'],['Rody López','Administrador finca de plátano','admin_platano'],['Pamela Torres','Presidenta','presidenta']];
-const CLAVE0='Insuplat2026';
+// Usuarios de la versión de prueba (modo 'local'): solo existen en ese navegador. Los reales y sus claves están en la base.
+const USU0=[['Asistente de prueba','Asistente de producción','asistente'],['Responsable palma','Responsable de cultivo y producción de palma','resp_palma'],['Responsable plátano','Responsable de cultivo y producción de plátano','resp_platano'],['Gerente de prueba','Gerente','gerente'],['Contadora de prueba','Contadora','contadora'],['Administrador plátano','Administrador finca de plátano','admin_platano'],['Presidenta de prueba','Presidenta','presidenta']];
+const CLAVE0='prueba-local';
 async function sembrar(){
  if((LS.get('usuarios')||[]).length)return;
  const us=[];for(let i=0;i<USU0.length;i++){const ced='000000000'+(i+1);us.push({id:uid(),cedula:ced,nombre:USU0[i][0],cargo:USU0[i][1],rol:USU0[i][2],activo:true,clave:await hashClave(ced,CLAVE0),cambiarClave:true,creadoEn:new Date().toISOString(),creadoPor:'Sistema'})}
@@ -275,7 +278,9 @@ $('#main').addEventListener('click',()=>$('#side').classList.remove('open')); //
 let ENTRANDO=false;
 async function entrar(e){e.preventDefault();if(ENTRANDO)return;const ced=$('#lc').value.trim(),cl=$('#lp').value;$('#lerr').textContent='';
  const lb=$('#lbtn');ENTRANDO=true;lb.disabled=true;lb.textContent='Ingresando…';
- try{if(CFG.modo==='supabase'){if(!await SB.login(ced,cl)){$('#lerr').textContent='Usuario o clave incorrecta.';return}await cargarTodo();ME=S.usuarios.find(u=>u.cedula===ced)}
+ try{if(CFG.modo==='supabase'){if(!await SB.login(ced,cl)){$('#lerr').textContent=SB.aviso;return}
+   if(SB.cambiar&&!await claveObligatoria(cl)){SB.rpc('salir').catch(()=>{});SES.del();SB.tok=null;$('#lerr').textContent='Para entrar debe crear su clave personal.';return}
+   await cargarTodo();ME=S.usuarios.find(u=>u.cedula===ced)}
  else{await cargarTodo();const u=S.usuarios.find(u=>u.cedula===ced);if(!u||u.clave!==await hashClave(ced,cl)){$('#lerr').textContent='Usuario o clave incorrecta.';return}ME=u}
  if(!ME||ME.activo===false){$('#lerr').textContent='Usuario inactivo. Consulte con la asistente de producción.';ME=null;return}
  if(CFG.modo!=='supabase')SES.set({id:ME.id});iniciar()}catch(err){console.error(err);$('#lerr').textContent='No se pudo conectar: '+err.message}
@@ -284,6 +289,12 @@ async function cargarTodo(){await Promise.all(TABLAS.map(t=>DB.load(t)))} // tod
 function iniciar(){$('#login').hidden=true;$('#app').hidden=false;$('#lp').value='';verClave(false);if(ME.cambiarClave)cambiarClave(true);go()}
 function verClave(v){$('#lp').type=v?'text':'password';const b=$('#lver');b.setAttribute('aria-pressed',v);b.querySelector('span').textContent=v?'Ocultar contraseña':'Ver contraseña'}
 function salir(){if(CFG.modo==='supabase'&&SB.tok)SB.rpc('salir').catch(()=>{});SES.del();ME=null;SB.tok=null;verClave(false);$('#side').dataset.k='';$('#app').hidden=true;$('#login').hidden=false;history.replaceState(null,'',location.pathname)}
+// Con clave temporal la base no entrega datos: primero hay que crear la clave personal. Devuelve false si la persona cierra la ventana.
+function claveObligatoria(temporal){return new Promise(fin=>{let hecho=false;
+ modal('Cree su clave personal','<p class="note">Ingresó con una clave temporal. Cree una clave que solo usted conozca, de al menos 6 caracteres, para poder entrar.</p><div class="fgrid"><label>Nueva clave<input type="password" id="c1" autocomplete="new-password"></label><label>Repetir clave<input type="password" id="c2" autocomplete="new-password"></label></div>',[{l:'Guardar clave',c:'pri',f:async()=>{const a=$('#c1').value,b=$('#c2').value;
+  if(a.length<6||a!==b||a===temporal){toast(a!==b?'Las claves no coinciden':a===temporal?'Debe ser distinta de la clave temporal':'Mínimo 6 caracteres');return false}
+  if(await SB.rpc('cambiar_clave',{p_actual:temporal,p_nueva:a})!==true){toast('No se pudo cambiar la clave');return false}hecho=true;toast('Clave creada')}}]);
+ dlg.addEventListener('close',()=>fin(hecho),{once:true});$('#c1').focus()})}
 function cambiarClave(oblig){modal(oblig?'Cree su clave personal':'Cambiar clave',`${oblig?'<p class="note">Es su primer ingreso con la clave temporal. Cree una clave personal de al menos 6 caracteres.</p>':''}<div class="fgrid">${CFG.modo==='supabase'?`<label class="wf">Clave actual${oblig?' (la temporal)':''}<input type="password" id="c0" autocomplete="current-password"></label>`:''}<label>Nueva clave<input type="password" id="c1" autocomplete="new-password"></label><label>Repetir clave<input type="password" id="c2" autocomplete="new-password"></label></div>`,[{l:'Guardar clave',c:'pri',f:async()=>{const a=$('#c1').value,b=$('#c2').value;if(a.length<6||a!==b){toast(a!==b?'Las claves no coinciden':'Mínimo 6 caracteres');return false}
  if(CFG.modo==='supabase'){let ok=false;try{ok=await SB.rpc('cambiar_clave',{p_actual:$('#c0').value,p_nueva:a})}catch(e){}if(ok!==true){toast('Clave actual incorrecta o no se pudo cambiar');return false}ME.cambiarClave=false}
  else await DB.upd('usuarios',ME.id,{clave:await hashClave(ME.cedula,a),cambiarClave:false});toast('Clave actualizada')}}])}
@@ -1088,10 +1099,14 @@ function vCompras(m,f){const k='comp'+f;TAB[k]=TAB[k]||'all';const re=()=>vCompr
  bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>formCompra(f,null,re);$('#exp').onclick=()=>exportar(cols,rows,'Compras '+FINCAS[f].n)}
 
 /* ============ USUARIOS ============ */
+// Pide a la base una clave temporal al azar y la muestra una sola vez.
+async function claveNueva(u,re){const k=await SB.rpc('nueva_clave_temporal',{p_cedula:u.cedula});if(!k){toast('No se pudo crear la clave');return false}
+ u.cambiarClave=true;if(u.cedula===ME.cedula){salir();}else re();
+ modal('Clave temporal de '+u.nombre,`<p>Entréguesela solo a esa persona. No se volverá a mostrar.</p><p>Usuario: <b>${esc(u.cedula)}</b><br>Clave temporal: <b style="font-size:20px;letter-spacing:1px;user-select:all">${esc(k)}</b></p><p class="small mute">Al entrar deberá crear su propia clave.</p>`);return false}
 function vUsuarios(m){const re=()=>vUsuarios(m);const U=S.usuarios;
  const cols=[{k:'cedula',l:'Cédula',h:r=>esc(r.cedula)+(cedulaValida(r.cedula)?'':' <span class="st s-Observado">por completar</span>')},{k:'nombre',l:'Nombre'},{k:'cargo',l:'Cargo / área'},{l:'Rol en el sistema',v:r=>ROLES[r.rol]},{l:'Estado',h:r=>r.activo===false?'<span class="st s-Observado">Inactivo</span>':r.cambiarClave?'<span class="st s-Pendiente">Clave temporal</span>':'<span class="st s-Revisado">Activo</span>'}];
  m.innerHTML=`<div class="head"><div><h1>Usuarios</h1><p class="mute" style="margin:0">Cada persona entra con su cédula y su clave. Al primer ingreso el sistema le pide crear una clave personal.</p></div><button class="pri" id="nu">+ Usuario</button></div>
- ${U.some(u=>!cedulaValida(u.cedula))?`<div class="note">Las cédulas marcadas «por completar» son provisionales. Ábralas y escriba el número real de cada persona. Clave temporal inicial: <b>${CLAVE0}</b>.</div>`:''}
+ ${U.some(u=>!cedulaValida(u.cedula))?`<div class="note">Las cédulas marcadas «por completar» son provisionales. Ábralas y escriba el número real de cada persona. </div>`:''}
  <div class="card" style="margin-bottom:12px"><h3>Qué puede hacer cada rol</h3><div class="scroll small"><table><thead><tr><th>Rol</th><th>Acceso</th></tr></thead><tbody>
  <tr><td>Asistente de producción</td><td>Todo el sistema, ambas fincas. Revisa las actividades, administra usuarios y catálogos.</td></tr>
  <tr><td>Responsable de cultivo (Palma / Plátano)</td><td>Solo Control de actividades diarias de su finca: registra y corrige lo suyo mientras esté pendiente.</td></tr>
@@ -1099,12 +1114,12 @@ function vUsuarios(m){const re=()=>vUsuarios(m);const U=S.usuarios;
  <tr><td>Contadora <span class="st s-Pendiente">por confirmar</span></td><td>Consulta todo; registra compras, matriz de costos y caja chica.</td></tr>
  <tr><td>Administrador finca Plátano <span class="st s-Pendiente">por confirmar</span></td><td>Todos los módulos de la finca de plátano (Quinindé).</td></tr></tbody></table></div></div>`+tabla(cols,U,{click:1,foot:false});
  const open=id=>{const u=id?U.find(x=>x.id===id):{activo:true,rol:'gerente'};const ds=[{k:'cedula',l:'Cédula (10 dígitos)',req:1},{k:'nombre',l:'Nombres y apellidos',w:'w2',req:1},{k:'cargo',l:'Cargo / área',w:'w2'},{k:'rol',l:'Rol',t:'sel',o:Object.values(ROLES),blank:false,w:'w2'}];
-  modal(id?u.nombre:'Nuevo usuario',`<div class="fgrid">${ds.map(d=>F(d,d.k==='rol'?ROLES[u.rol]:u[d.k])).join('')}<label class="wf" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="uact" style="width:auto;min-height:0" ${u.activo!==false?'checked':''}> Usuario activo</label></div><p class="small mute">${id?'«Restablecer clave» deja la clave temporal '+CLAVE0+' y pide crear una nueva al entrar.':'La clave inicial será '+CLAVE0+'; el usuario la cambia en su primer ingreso.'}</p>`,
-  [...(id?[{l:'Restablecer clave',c:'ghost',f:async()=>{if(CFG.modo==='supabase'){const ok=await SB.rpc('restablecer_clave',{p_cedula:u.cedula});if(ok!==true){toast('No se pudo restablecer');return false}u.cambiarClave=true;toast('Clave restablecida a '+CLAVE0);re();return}await DB.upd('usuarios',id,{clave:await hashClave(u.cedula,CLAVE0),cambiarClave:true});toast('Clave restablecida a '+CLAVE0);re()}}]:[]),
+  modal(id?u.nombre:'Nuevo usuario',`<div class="fgrid">${ds.map(d=>F(d,d.k==='rol'?ROLES[u.rol]:u[d.k])).join('')}<label class="wf" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="uact" style="width:auto;min-height:0" ${u.activo!==false?'checked':''}> Usuario activo</label></div><p class="small mute">${id?'«Restablecer clave» crea una clave temporal distinta, la muestra una sola vez y pide cambiarla al entrar.':'Al guardar se crea una clave temporal y se muestra una sola vez; el usuario la cambia en su primer ingreso.'}</p>`,
+  [...(id?[{l:'Restablecer clave',c:'ghost',f:async()=>{if(CFG.modo==='supabase')return claveNueva(u,re);await DB.upd('usuarios',id,{clave:await hashClave(u.cedula,CLAVE0),cambiarClave:true});toast('Clave restablecida a '+CLAVE0);re()}}]:[]),
    {l:'Guardar',c:'pri',f:async()=>{const o=leer(dlg,ds);o.rol=Object.keys(ROLES).find(r=>ROLES[r]===o.rol);o.activo=$('#uact').checked;if(!o.cedula||!o.nombre){toast('Cédula y nombre son obligatorios');return false}
     if(U.some(x=>x.cedula===o.cedula&&x.id!==id)){toast('Esa cédula ya está registrada');return false}if(!cedulaValida(o.cedula))toast('Aviso: la cédula no pasa la validación ecuatoriana');
     if(id&&ME.id===id&&o.rol!=='asistente'){toast('No puede quitarse a sí misma el rol de asistente');return false}
-    if(id){const pat={...o};if(CFG.modo!=='supabase'&&o.cedula!==u.cedula){pat.clave=await hashClave(o.cedula,CLAVE0);pat.cambiarClave=true}await DB.upd('usuarios',id,pat)}else await DB.add('usuarios',{...o,...(CFG.modo==='supabase'?{}:{clave:await hashClave(o.cedula,CLAVE0)}),cambiarClave:true});toast('Usuario guardado');re()}}])};
+    if(id){const pat={...o};if(CFG.modo!=='supabase'&&o.cedula!==u.cedula){pat.clave=await hashClave(o.cedula,CLAVE0);pat.cambiarClave=true}await DB.upd('usuarios',id,pat)}else{const n=await DB.add('usuarios',{...o,...(CFG.modo==='supabase'?{}:{clave:await hashClave(o.cedula,CLAVE0)}),cambiarClave:true});if(CFG.modo==='supabase')return claveNueva(n,re)}toast('Usuario guardado');re()}}])};
  bindTabla(m,open,()=>{});$('#nu').onclick=()=>open()}
 
 /* ============ CATÁLOGOS ============ */
