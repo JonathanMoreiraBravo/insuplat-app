@@ -447,6 +447,7 @@ function vInicio(m){ORIG=[];const mes=PAN.mes;const meses=uniq([today().slice(0,
  ${CFG.modo!=='supabase'?'<div class="note">Versión de prueba: lo que se registre aquí queda guardado solo en este navegador. Al conectar la base de datos compartida, todos los usuarios verán la misma información.</div>':''}
  <div class="grid">${['palma','platano'].filter(f=>can('act',f,false)||can('prod',f,false)).map(card).join('')}</div>
  ${esAsis()?`<div class="card" style="margin-top:12px"><h2>Últimos registros de los responsables de campo</h2><div id="ult"></div></div>`:''}`;
+ if(esAsis()&&window.NAVIDAD)NAVIDAD.panel(m); // tema de temporada (navidad.js)
  $('#pmes').onchange=e=>{PAN.mes=e.target.value;vInicio(m)};bindOrig(m);
  if(esAsis()){const U=S.actividades.filter(a=>a.creadoPor!=='Histórico Excel').sort((a,b)=>(b.creadoEn||'').localeCompare(a.creadoEn||'')).slice(0,12);
   $('#ult').innerHTML=U.length?tabla(colsAct(true),U,{foot:false,click:1}):'<p class="mute">Aún no hay registros nuevos. Aquí aparecerán las actividades que ingresen Ramiro Sánchez y Leonardo Freire.</p>';bindTabla($('#ult'),id=>formAct(S.actividades.find(a=>a.id===id).finca,id,()=>vInicio(m)),()=>{})}}
