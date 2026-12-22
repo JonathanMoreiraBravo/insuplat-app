@@ -221,7 +221,7 @@ function buscaMenu(){const sd=$('#side'),q=sinTilde($('#mq').value.trim()),w=q.s
  sd.querySelectorAll('.gf').forEach(x=>x.hidden=!x.querySelector('a:not([hidden])'));sd.querySelector('.nada').hidden=n>0;ubicaActivo()}
 // la pastilla blanca se desliza hasta la opción activa (o hasta su finca, si está cerrada)
 function ubicaActivo(){const sd=$('#side'),i=sd.querySelector('.ind');if(!i)return;const a=sd.querySelector('a.on');sd.querySelectorAll('.grp.on').forEach(x=>x.classList.remove('on'));
- let t=a;if(a&&!a.offsetHeight){t=a.closest('.gf')?.querySelector('.grp');if(t&&t.offsetHeight)t.classList.add('on');else t=null}
+ let t=a;if(a?.hidden)t=null;else if(a&&!a.offsetHeight){t=a.closest('.gf')?.querySelector('.grp');if(t&&t.offsetHeight)t.classList.add('on');else t=null}
  const nuevo=i.hidden;i.hidden=!t;if(!t)return;if(nuevo)i.style.transition='none';let y=0;for(let e=t;e&&!e.classList.contains('nv');e=e.offsetParent)y+=e.offsetTop;i.style.top=y+'px';i.style.height=t.offsetHeight+'px';if(nuevo){i.offsetHeight;i.style.transition=''}}
 // pendientes por revisar y botones de la pantalla abierta, siempre al día
 function alDia(){const sd=$('#side');if(!ME||!sd.dataset.k)return;const b=sd.querySelector('.bdg');if(b){const n=(S.actividades||[]).filter(a=>a.estado==='Pendiente').length;b.textContent=n>99?'99+':n;b.title=n+' pendientes de revisar';b.hidden=!n}
