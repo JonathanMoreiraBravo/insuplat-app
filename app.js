@@ -170,16 +170,72 @@ function rutas(){const r=[];if(!ME)return r;
  if(esAsis())r.push(['usuarios','Usuarios'],['catalogos','Catálogos']);return r}
 const ICO={estadisticas:'<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 6-7"/>',inicio:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',revision:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',act:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',pagos:'<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M16 15h2"/>',jenf:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M9 15l2 2 4-4"/>',jres:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',prod:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',polin:'<circle cx="12" cy="12" r="3"/><path d="M12 2a4 4 0 0 1 0 7M12 15a4 4 0 0 1 0 7M2 12a4 4 0 0 1 7 0M15 12a4 4 0 0 1 7 0"/>',costos:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h2M12 11h2M16 11v6M8 15h2M12 15h2M8 19h6"/>',compras:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11.5l2-8H6"/>',inv:'<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',bodega:'<path d="M3 21V9l9-6 9 6v12"/><path d="M7 21v-8h10v8M7 17h10"/>',usuarios:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a6 6 0 0 0-4-5.6"/>',catalogos:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>'};
 const ico=k=>`<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]||ICO.act}</svg>`;
-function menu(cur){const rs=rutas();let h=`<div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V11"/><path d="M12 13c-5 0-8-3-8-8 5 0 8 3 8 8zM12 11c0-4 3-7 8-7 0 5-3 7-8 7z"/></svg></span><span>Insuplat<small>Sistema agrícola 2026</small></span></div>`;let g='';
- rs.forEach(([k,l,f])=>{if(f&&f!==g){g=f;h+=`<div class="grp"><span class="dot ${FINCAS[f].dot}"></span>Finca ${FINCAS[f].n} · ${FINCAS[f].lugar}</div>`}else if(!f&&g){g='';h+='<div class="grp">Administración</div>'}
-  h+=`<a href="#${k}" class="${k===cur?'on':''} ${f?'f-'+f:''}">${ico(k.split('-').pop())}<span>${esc(l)}</span></a>`});
- h+=`<div class="me"><div class="row" style="flex-wrap:nowrap"><span class="avatar">${esc(ME.nombre.split(' ').slice(0,2).map(x=>x[0]).join(''))}</span><div><b>${esc(ME.nombre)}</b><br><span style="opacity:.75">${esc(ROLES[ME.rol])}</span></div></div><div class="row" style="margin-top:10px"><button class="sm" id="bclave" style="background:#ffffff22;color:#fff">Cambiar clave</button><button class="sm" id="bsalir" style="background:#ffffff22;color:#fff">Salir</button></div>${CFG.modo!=='supabase'?'<p class="small" style="opacity:.7">Versión de prueba: los datos se guardan solo en este navegador.</p>':''}</div>`;
- $('#side').innerHTML=h;$('#bsalir').onclick=salir;$('#bclave').onclick=()=>cambiarClave(false)}
+/* Menú lateral: se contrae a íconos, tiene buscador, las fincas se abren y cierran, y la opción activa
+   se une a la franja clara de la derecha, que repite los botones de la pantalla abierta. */
+const MENU={min:LS.get('menu_min')===true,cerr:LS.get('menu_cerrados')||[]};
+const ICM={izq:'<path d="M15 6l-6 6 6 6"/>',abajo:'<path d="M6 9l6 6 6-6"/>',lupa:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',salir:'<path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M15 8l4 4-4 4M19 12H10"/>',clave:'<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/>',nuevo:'<path d="M12 5v14M5 12h14"/>',actu:'<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>',exp:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'};
+const icm=k=>`<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICM[k]}</svg>`;
+const sinTilde=v=>String(v??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function menu(cur){const rs=rutas(),sd=$('#side');const clave=JSON.stringify([ME.id,ME.nombre,ME.rol,rs]);
+ if(sd.dataset.k!==clave){sd.dataset.k=clave;pintaMenu(sd,rs)}
+ sd.querySelectorAll('a[data-r]').forEach(a=>{const on=a.dataset.r===cur;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ const r=rs.find(x=>x[0]===cur);sd.querySelector('.fr-n').textContent=r?(r[2]?FINCAS[r[2]].n+' · ':'')+r[1]:'';
+ const f=r?.[2];if(f&&MENU.cerr.includes(f))abreFinca(f,true);
+ ubicaActivo();const on=sd.querySelector('a.on');if(on)on.scrollIntoView({block:'nearest'})}
+function pintaMenu(sd,rs){
+ const item=([k,l,f])=>`<a href="#${k}" data-r="${k}" data-t="${esc(l)}" data-q="${esc(sinTilde(l+' '+(f?'finca '+FINCAS[f].n+' '+FINCAS[f].lugar:'')))}" class="${f?'f-'+f:''}">${ico(k.split('-').pop())}<span class="tx">${esc(l)}</span>${k==='revision'?'<em class="bdg" hidden></em>':''}</a>`;
+ let h='',g='';
+ rs.forEach(r=>{const f=r[2]||'';if(f!==g){if(g)h+='</div></div>';
+   if(f)h+=`<div class="gf" data-f="${f}"><button type="button" class="grp" aria-expanded="true" data-t="Finca ${FINCAS[f].n} · ${FINCAS[f].lugar}"><span class="dot ${FINCAS[f].dot}"></span><span class="tx">Finca ${FINCAS[f].n}<small>${FINCAS[f].lugar}</small></span>${icm('abajo')}</button><div class="sub">`;
+   else h+='<div class="sep"><span class="tx">Administración</span></div>';g=f}
+  h+=item(r)});if(g)h+='</div></div>';
+ sd.innerHTML=`<div class="mz"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V11"/><path d="M12 13c-5 0-8-3-8-8 5 0 8 3 8 8zM12 11c0-4 3-7 8-7 0 5-3 7-8 7z"/></svg></span><span class="tx">Insuplat<small>Sistema agrícola 2026</small></span></div>
+ <label class="busca" data-t="Buscar en el menú">${icm('lupa')}<input id="mq" type="search" placeholder="Buscar…" aria-label="Buscar en el menú" autocomplete="off"><kbd>Ctrl K</kbd></label>
+ <div class="nv"><i class="ind" hidden></i>${h}<p class="nada" hidden>No hay opciones con ese nombre.</p></div>
+ <div class="me"><span class="avatar" data-t="${esc(ME.nombre)}">${esc(ME.nombre.split(' ').slice(0,2).map(x=>x[0]).join(''))}</span><div class="tx quien"><b>${esc(ME.nombre)}</b><span>${esc(ROLES[ME.rol])}</span></div><div class="acc"><button type="button" id="bclave" data-t="Cambiar clave">${icm('clave')}<span class="tx">Cambiar clave</span></button><button type="button" id="bsalir" data-t="Salir">${icm('salir')}<span class="tx">Salir</span></button></div>${CFG.modo!=='supabase'?'<p class="small tx">Versión de prueba: los datos se guardan solo en este navegador.</p>':''}</div></div>
+ <div class="fr" aria-hidden="true"><div class="fr-b"></div><span class="fr-n"></span></div>
+ <button type="button" id="mcol">${icm('izq')}</button>`;
+ $('#bsalir').onclick=salir;$('#bclave').onclick=()=>cambiarClave(false);
+ sd.querySelectorAll('.gf').forEach(x=>{if(MENU.cerr.includes(x.dataset.f))abreFinca(x.dataset.f,false,true);
+  x.querySelector('.grp').onclick=()=>{abreFinca(x.dataset.f,x.classList.contains('cer'));ubicaActivo()}});
+ $('#mcol').onclick=()=>contraer(!MENU.min);contraer(MENU.min,true);
+ const q=$('#mq');q.oninput=buscaMenu;q.onkeydown=e=>{if(e.key==='Escape'){q.value='';buscaMenu();q.blur()}
+  if(e.key==='Enter'){e.preventDefault();const a=[...sd.querySelectorAll('a[data-r]')].find(a=>!a.hidden);if(q.value.trim()&&a){q.value='';buscaMenu();location.hash=a.dataset.r;q.blur()}}};
+ sd.querySelector('.busca').onclick=()=>{if(sd.classList.contains('min')){contraer(false);q.focus()}};
+ // efecto lupa sobre los íconos cuando está contraído
+ const nv=sd.querySelector('.nv'),its=[...nv.querySelectorAll('a[data-r]')];const quieto=matchMedia('(prefers-reduced-motion:reduce)');
+ nv.onpointermove=e=>{if(!sd.classList.contains('min')||e.pointerType==='touch'||quieto.matches)return;
+  its.forEach(a=>{const r=a.getBoundingClientRect(),d=Math.abs(e.clientY-(r.top+r.height/2));a.style.setProperty('--z',(1+.32*Math.max(0,1-d/80)).toFixed(3))})};
+ nv.onpointerleave=()=>its.forEach(a=>a.style.removeProperty('--z'));
+ // nombre de cada opción al pasar el mouse (contraído) o enfocar con el teclado
+ const tip=$('#mtip'),ver=e=>{const t=e.target.closest('[data-t]');if(!t||!(sd.classList.contains('min')||t.id==='mcol'||t.closest('.fr'))||matchMedia('(max-width:900px)').matches){tip.classList.remove('on');return}
+  const r=t.getBoundingClientRect(),s=(t.closest('.nv')||t.id==='mcol'||t.closest('.fr')?r:sd.getBoundingClientRect());tip.textContent=t.dataset.t;tip.style.left=Math.max(s.right,t.id==='mcol'?0:sd.getBoundingClientRect().right)+10+'px';tip.style.top=r.top+r.height/2+'px';tip.classList.add('on')};
+ sd.onpointerover=ver;sd.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))ver(e)});sd.onpointerleave=()=>tip.classList.remove('on');sd.addEventListener('focusout',()=>tip.classList.remove('on'));
+ sd.classList.add('nace');setTimeout(()=>sd.classList.remove('nace'),1100)}
+function abreFinca(f,abrir,noGuardar){const x=$('#side').querySelector(`.gf[data-f="${f}"]`);if(!x)return;x.classList.toggle('cer',!abrir);x.querySelector('.grp').setAttribute('aria-expanded',abrir);
+ if(!noGuardar){MENU.cerr=MENU.cerr.filter(y=>y!==f).concat(abrir?[]:[f]);LS.set('menu_cerrados',MENU.cerr)}}
+function contraer(v,inicio){const sd=$('#side');MENU.min=v;sd.classList.toggle('min',v);const b=$('#mcol');b.dataset.t=v?'Expandir':'Contraer';b.setAttribute('aria-label',v?'Expandir menú':'Contraer menú');b.setAttribute('aria-expanded',!v);$('#mtip').classList.remove('on');
+ if(inicio)return;if(v&&$('#mq').value){$('#mq').value='';buscaMenu()}LS.set('menu_min',v);ubicaActivo();setTimeout(()=>{ubicaActivo();dispatchEvent(new Event('resize'))},340)} // los gráficos se ajustan al nuevo ancho
+function buscaMenu(){const sd=$('#side'),q=sinTilde($('#mq').value.trim()),w=q.split(/\s+/);let n=0;sd.classList.toggle('bus',!!q);
+ sd.querySelectorAll('a[data-r]').forEach(a=>{a.hidden=!!q&&!w.every(x=>a.dataset.q.includes(x));if(!a.hidden)n++});
+ sd.querySelectorAll('.gf').forEach(x=>x.hidden=!x.querySelector('a:not([hidden])'));sd.querySelector('.nada').hidden=n>0;ubicaActivo()}
+// la pastilla blanca se desliza hasta la opción activa (o hasta su finca, si está cerrada)
+function ubicaActivo(){const sd=$('#side'),i=sd.querySelector('.ind');if(!i)return;const a=sd.querySelector('a.on');sd.querySelectorAll('.grp.on').forEach(x=>x.classList.remove('on'));
+ let t=a;if(a?.hidden)t=null;else if(a&&!a.offsetHeight){t=a.closest('.gf')?.querySelector('.grp');if(t&&t.offsetHeight)t.classList.add('on');else t=null}
+ const nuevo=i.hidden;i.hidden=!t;if(!t)return;if(nuevo)i.style.transition='none';let y=0;for(let e=t;e&&!e.classList.contains('nv');e=e.offsetParent)y+=e.offsetTop;i.style.top=y+'px';i.style.height=t.offsetHeight+'px';if(nuevo){i.offsetHeight;i.style.transition=''}}
+// pendientes por revisar y botones de la pantalla abierta, siempre al día
+function alDia(){const sd=$('#side');if(!ME||!sd.dataset.k)return;const b=sd.querySelector('.bdg');if(b){const n=(S.actividades||[]).filter(a=>a.estado==='Pendiente').length;b.textContent=n>99?'99+':n;b.title=n+' pendientes de revisar';b.hidden=!n}
+ const c=sd.querySelector('.fr-b'),bs=['nuevo','np','actu','exp'].map(id=>document.querySelector('#main .head #'+id)).filter(Boolean);const k=bs.map(x=>x.id+x.textContent).join('|');if(c.dataset.k===k)return;c.dataset.k=k;
+ c.innerHTML=bs.map(x=>`<button type="button" tabindex="-1" data-b="${x.id}" data-t="${esc(x.textContent.replace(/^\+\s*/,''))}">${icm(x.id==='np'?'nuevo':x.id)}</button>`).join('');c.querySelectorAll('button').forEach(x=>x.onclick=()=>document.querySelector('#main .head #'+x.dataset.b)?.click())}
+new MutationObserver(()=>{clearTimeout(window._md);window._md=setTimeout(alDia,60)}).observe($('#main'),{childList:true,subtree:true});
+addEventListener('resize',()=>ubicaActivo());document.fonts?.ready.then(()=>ubicaActivo());
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&ME&&!$('#dlg').open){e.preventDefault();if(matchMedia('(max-width:900px)').matches)$('#side').classList.add('open');else if(MENU.min)contraer(false);$('#mq').focus()}});
 function go(){const rs=rutas();let h=location.hash.slice(1);if(!rs.find(r=>r[0]===h))h=rs[0]?.[0];if(!h)return;menu(h);$('#side').classList.remove('open');
  const m=$('#main');m.dataset.mod=(h.split('-')[1]||'');m.dataset.finca=h.startsWith('platano')?'platano':h.startsWith('palma')?'palma':'';window.scrollTo(0,0);
  if(h==='panel')return vPanel(m);if(h==='inicio')return vInicio(m);if(h==='estadisticas')return vEst(m);if(h==='revision')return vRevision(m);if(h==='usuarios')return vUsuarios(m);if(h==='catalogos')return vCatalogos(m);
  const [f,mod]=h.split('-');({act:vAct,pagos:vPagos,polin:vPolin,jenf:vJEnf,jres:vJRes,prod:vProdPalma,costos:vCostos,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
-addEventListener('hashchange',go);$('#mb').onclick=()=>$('#side').classList.toggle('open');
+addEventListener('hashchange',go);$('#mb').onclick=()=>{$('#side').classList.toggle('open');ubicaActivo()};
+$('#main').addEventListener('click',()=>$('#side').classList.remove('open')); // en el celular, tocar fuera cierra el menú
 
 /* ============ sesión ============ */
 let ENTRANDO=false;
@@ -191,8 +247,9 @@ async function entrar(e){e.preventDefault();if(ENTRANDO)return;const ced=$('#lc'
  if(CFG.modo!=='supabase')SES.set({id:ME.id});iniciar()}catch(err){console.error(err);$('#lerr').textContent='No se pudo conectar: '+err.message}
  finally{ENTRANDO=false;lb.disabled=false;lb.textContent='Ingresar'}}
 async function cargarTodo(){await Promise.all(TABLAS.map(t=>DB.load(t)))} // todas las tablas a la vez (antes una tras otra)
-function iniciar(){$('#login').hidden=true;$('#app').hidden=false;$('#lp').value='';if(ME.cambiarClave)cambiarClave(true);go()}
-function salir(){if(CFG.modo==='supabase'&&SB.tok)SB.rpc('salir').catch(()=>{});SES.del();ME=null;SB.tok=null;$('#app').hidden=true;$('#login').hidden=false;history.replaceState(null,'',location.pathname)}
+function iniciar(){$('#login').hidden=true;$('#app').hidden=false;$('#lp').value='';verClave(false);if(ME.cambiarClave)cambiarClave(true);go()}
+function verClave(v){$('#lp').type=v?'text':'password';const b=$('#lver');b.setAttribute('aria-pressed',v);b.querySelector('span').textContent=v?'Ocultar contraseña':'Ver contraseña'}
+function salir(){if(CFG.modo==='supabase'&&SB.tok)SB.rpc('salir').catch(()=>{});SES.del();ME=null;SB.tok=null;verClave(false);$('#side').dataset.k='';$('#app').hidden=true;$('#login').hidden=false;history.replaceState(null,'',location.pathname)}
 function cambiarClave(oblig){modal(oblig?'Cree su clave personal':'Cambiar clave',`${oblig?'<p class="note">Es su primer ingreso con la clave temporal. Cree una clave personal de al menos 6 caracteres.</p>':''}<div class="fgrid">${CFG.modo==='supabase'?`<label class="wf">Clave actual${oblig?' (la temporal)':''}<input type="password" id="c0" autocomplete="current-password"></label>`:''}<label>Nueva clave<input type="password" id="c1" autocomplete="new-password"></label><label>Repetir clave<input type="password" id="c2" autocomplete="new-password"></label></div>`,[{l:'Guardar clave',c:'pri',f:async()=>{const a=$('#c1').value,b=$('#c2').value;if(a.length<6||a!==b){toast(a!==b?'Las claves no coinciden':'Mínimo 6 caracteres');return false}
  if(CFG.modo==='supabase'){let ok=false;try{ok=await SB.rpc('cambiar_clave',{p_actual:$('#c0').value,p_nueva:a})}catch(e){}if(ok!==true){toast('Clave actual incorrecta o no se pudo cambiar');return false}ME.cambiarClave=false}
  else await DB.upd('usuarios',ME.id,{clave:await hashClave(ME.cedula,a),cambiarClave:false});toast('Clave actualizada')}}])}
@@ -517,7 +574,7 @@ function vAct(m,f){const k='act'+f;TAB[k]=TAB[k]||'reg';const c=CAT(f);
 function vRevision(m){const k='rev';FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',estado:'Pendiente'};const re=()=>vRevision(m);
  const A=S.actividades;const R=enPares(aplicaFiltro(A,k,['finca','estado','creadoPor']));const pend=f=>A.filter(a=>a.finca===f&&a.estado==='Pendiente').length;
  m.innerHTML=`<div class="head"><div><h1>Revisión de actividades</h1><p class="mute" style="margin:0">Registros que ingresan los responsables de cada finca. Ábralos para revisar, corregir o dejar una observación.</p></div></div>
- <div class="grid g4" style="margin-bottom:14px">${['palma','platano'].map(f=>`<div class="card kpi"><b>${pend(f)}</b><span>Pendientes · Finca ${FINCAS[f].n}</span></div>`).join('')}<div class="card kpi"><b>${A.filter(a=>a.estado==='Observado').length}</b><span>Con observación</span></div></div>`
+ <div class="grid g4" style="margin-bottom:14px">${['palma','platano'].map(f=>`<div class="card kpi ci f-${f}"><span class="kic">${ico('act')}</span><b>${pend(f)}</b><span>Pendientes · Finca ${FINCAS[f].n}</span></div>`).join('')}<div class="card kpi ci f-obs"><span class="kic">${ico('revision')}</span><b>${A.filter(a=>a.estado==='Observado').length}</b><span>Con observación</span></div></div>`
  +filtroHTML(k,[{k:'finca',l:'Finca',o:['palma','platano']},{k:'estado',l:'Estado',o:['Pendiente','Observado','Revisado']},{k:'creadoPor',l:'Registrado por',o:uniq(A.map(a=>a.creadoPor))}])+`<div id="out"></div>`;
  const out=$('#out');out.innerHTML=(R.some(a=>a.estado==='Pendiente')?`<div class="row" style="margin-bottom:8px"><button class="sm ghost" id="revall">Marcar ${R.filter(a=>a.estado==='Pendiente').length} pendientes filtrados como revisados</button></div>`:'')+tabla(colsAct(true),R,{click:1,page:FIL[k].page||0,rowCls:clsPar});
  bindTabla(out,id=>formAct(A.find(a=>a.id===id).finca,id,re),p=>{FIL[k].page=p;re()});bindFiltro(m,k,re);
@@ -989,10 +1046,9 @@ function vCatalogos(m){const re=()=>vCatalogos(m);TAB.cat=TAB.cat||'palma';const
    Todo se calcula en el navegador con los datos ya cargados (sin consultas extra).
    Usa los mismos ayudantes de app.js: grafico/pintaGraficos, kpiO/bindOrig, tabla, exportar. */
 
-const PNL={rol:'',gSem:null,gPer:'3m',cTab:'cxc',cCli:'',cMes:'',nMes:'',nFin:'ambas',cierre:'',pMes:'',plazo:8};
-const PNL_ROLES=[['gerente','Gerente'],['contadora','Contadora'],['presidenta','Presidenta']];
-const panelNombre=r=>({gerente:'Panel del Gerente',contadora:'Panel de la Contadora',presidenta:'Panel de la Presidenta',asistente:'Paneles por rol'})[r];
-const tienePanel=()=>['gerente','contadora','presidenta','asistente'].includes(ME?.rol);
+const PNL={gSem:null,gPer:'3m',cTab:'cxc',cCli:'',cMes:'',nMes:'',nFin:'ambas',cierre:'',pMes:'',plazo:8};
+const panelNombre=r=>({gerente:'Panel del Gerente',contadora:'Panel de la Contadora',presidenta:'Panel de la Presidenta'})[r];
+const tienePanel=()=>['gerente','contadora','presidenta'].includes(ME?.rol); // cada panel lo ve solo el usuario de ese rol
 ICO.panel='<path d="M3 12a9 9 0 1 1 18 0"/><path d="M12 12l4-4"/><circle cx="12" cy="12" r="1.5"/><path d="M5 18h14"/>';
 
 /* ---- utilidades ---- */
@@ -1056,10 +1112,9 @@ function listaAlertas(A,max){if(!A.length)return `<div class="alr ok pan-in"><sp
 
 /* ---- vista principal ---- */
 function vPanel(m){GFX=[];ORIG=[];CU=[];const re=()=>vPanel(m);
- const rol=ME.rol==='asistente'?(PNL.rol||'gerente'):ME.rol;PNL.rol=rol;
- m.innerHTML=`<div class="head pan-head"><div><span class="tag t-palma"><span class="dot dp"></span>${esc(ROLES[rol]||'')}</span><h1>${esc(panelNombre(rol))}</h1><p class="mute" style="margin:0">${esc({gerente:'Producción, ventas, utilidad por lote y alertas para decidir la semana.',contadora:'Cuentas por cobrar, compras para el SRI, nómina de jornales y cierre del mes.',presidenta:'Vista de alto nivel de las dos fincas. Solo lectura.'}[rol])}</p></div>
- <div class="row noprint">${ME.rol==='asistente'?segm('prol',PNL_ROLES,rol):''}</div></div><div id="pan" class="pan"></div>`;
- bindSeg(m,'prol',v=>{PNL.rol=v;re()});const out=$('#pan');
+ const rol=ME.rol;
+ m.innerHTML=`<div class="head pan-head"><div><span class="tag t-palma"><span class="dot dp"></span>${esc(ROLES[rol]||'')}</span><h1>${esc(panelNombre(rol))}</h1><p class="mute" style="margin:0">${esc({gerente:'Producción, ventas, utilidad por lote y alertas para decidir la semana.',contadora:'Cuentas por cobrar, compras para el SRI, nómina de jornales y cierre del mes.',presidenta:'Vista de alto nivel de las dos fincas. Solo lectura.'}[rol])}</p></div></div><div id="pan" class="pan"></div>`;
+ const out=$('#pan');
  ({gerente:panGerente,contadora:panContadora,presidenta:panPresidenta})[rol](out,re);pintaPanel(out)}
 
 /* =================== GERENTE =================== */
@@ -1211,7 +1266,7 @@ function panPresidenta(out,re){const M=mesesConDatos();const mes=PNL.pMes&&M.inc
 
 /* ============ arranque ============ */
 (async()=>{
- $('#lf').onsubmit=entrar;
+ $('#lf').onsubmit=entrar;$('#lver').onclick=()=>verClave($('#lp').type==='password');
  if(CFG.modo!=='supabase'){await sembrar();$('#demousers').innerHTML=`<p>Cédulas provisionales (la asistente las cambia por las reales en «Usuarios»). Clave temporal: <b>${CLAVE0}</b></p><ul style="padding-left:18px;margin:0">${USU0.map((u,i)=>`<li>${'000000000'+(i+1)} · ${esc(u[0])} (${esc(u[1])})</li>`).join('')}</ul>`}else $('#demoinfo').hidden=true;
  // Mantener la sesión al refrescar la página: se guarda en este navegador hasta que el usuario pulse «Salir» o la sesión venza.
  const ses=SES.get();
