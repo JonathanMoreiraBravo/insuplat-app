@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="Insuplat">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* VOICE: herramienta de trabajo de finca, clara y sobria, pensada para el celular del campo y el escritorio de la oficina.
    IDEA: la libreta de campo del mayordomo convertida en app: cada finca es una pestaña de color.
@@ -374,6 +374,13 @@ dialog table{font-size:12.5px}dialog th{font-size:10.5px}
 @media(prefers-reduced-motion:reduce){.pan-in,.gfx path.gr,.ul .trk i,.bar .trk i.gw,.donut .dseg,.ring .rfg,.lamp i{animation:none!important}}
 @media print{html.imp .pan-bar,html.imp .pan-head,html.imp .tabs,html.imp .tv{display:none!important}html.imp .pr-only{display:block}html.imp .card,html.imp .hero{box-shadow:none;break-inside:avoid}html.imp #main{padding:0}html.imp .pan-in{animation:none}
  @page{size:A4;margin:12mm}html.imp body{font-size:12px;background:#fff}html.imp .kpis .kpi b{font-size:18px}html.imp .dash2{gap:10px}}
+/* aviso de internet y registros por enviar */
+#red{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px clamp(14px,3vw,36px);font-size:13px;line-height:1.4;background:light-dark(#fff1d1,#3d3016);color:light-dark(#5f4000,#f3d48f);border-bottom:1px solid light-dark(#f1dc95,#4a3d17);position:sticky;top:0;z-index:15}
+#red[hidden]{display:none}#red span{flex:1 1 220px}#red.mal{background:light-dark(#fde4dc,#40231b);color:light-dark(#7d2a12,#f6b9a5);border-color:light-dark(#f3bfae,#5b3226)}
+#red button{min-height:34px;padding:5px 12px;font-size:13px;background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+@media(max-width:900px){#red{top:52px}}@media(max-width:600px){#red button{min-height:40px}}@media print{#red{display:none}}
+.s-Local{background:light-dark(#e3eaf8,#22304a);color:light-dark(#2a4d8f,#a9c4f5)}
+.pen{margin-bottom:10px;padding:12px 14px}.perr{margin:8px 0;font-size:13px;color:light-dark(#b3401f,#f19b80)}
 </style>
 <script>try{if(localStorage.getItem('insuplat_sesion'))document.documentElement.classList.add('ses')}catch(e){}</script>
 </head>
@@ -391,21 +398,22 @@ dialog table{font-size:12.5px}dialog th{font-size:10.5px}
     <div class="cl"><label>Clave<input id="lp" type="password" autocomplete="current-password" required></label>
     <button type="button" id="lver" aria-pressed="false" aria-controls="lp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="tach" d="M4 3l16 18"/></svg><span>Ver contraseña</span></button></div>
     <p id="lerr" class="small" role="alert"></p>
+    <p id="lpen" class="note small" hidden></p>
     <button class="pri" type="submit" id="lbtn">Ingresar</button>
-    <p class="ver">Versión 1.22122605</p>
+    <p class="ver">Versión 1.22122606</p>
     <details class="small mute" id="demoinfo"><summary>Versión de prueba: usuarios iniciales</summary><div id="demousers"></div></details>
   </form>
 </div>
 <div id="app" hidden>
   <nav id="side"></nav>
-  <div><div id="top"><button id="mb" aria-label="Menú">☰</button><b>Insuplat</b></div><main id="main"></main></div>
+  <div><div id="top"><button id="mb" aria-label="Menú">☰</button><b>Insuplat</b></div><div id="red" role="status" hidden></div><main id="main"></main></div>
 </div>
 <div id="mtip" aria-hidden="true"></div>
 <dialog id="dlg"></dialog>
 <div id="toast"></div>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=t&&t.tHead?t.tHead.rows[0].cells[i]?.textContent||'':''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="config.js?v=4"></script>
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))</script>
 </body>
 </html>

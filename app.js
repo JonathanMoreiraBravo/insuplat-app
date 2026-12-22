@@ -75,25 +75,147 @@ const CFG=window.INSUPLAT_CONFIG||{modo:'local'};
 const TABLAS=['usuarios','catalogos','actividades','jornales_enf','prod_palma','polinizacion','cosecha','cintas','ventas_pl','caja','costos','lotes','compras','productos','movs'];
 const S={};let ME=null;
 const LS={get(k){try{return JSON.parse(localStorage.getItem('insuplat_v1_'+k))}catch(e){return null}},set(k,v){try{localStorage.setItem('insuplat_v1_'+k,JSON.stringify(v));return true}catch(e){toast('No se pudo guardar en este navegador');return false}}};
+const errRed=()=>Object.assign(new Error('Sin internet: no hubo respuesta del sistema.'),{red:true});
+const errSes=()=>Object.assign(new Error('Su sesión venció.'),{ses:true});
 const SB={tok:null,
  h(){return {apikey:CFG.supabaseKey,Authorization:'Bearer '+CFG.supabaseKey,'x-insuplat-token':this.tok||'','Content-Type':'application/json','Accept-Profile':CFG.esquema,'Content-Profile':CFG.esquema,Prefer:'return=representation'}},
- async q(path,opt={}){const r=await fetch(CFG.supabaseUrl+'/rest/v1/'+path,{...opt,headers:this.h()});if(!r.ok)throw new Error(await r.text());return r.status===204?null:r.json()},
- async rpc(f,args){return this.q('rpc/'+f,{method:'POST',body:JSON.stringify(args||{})})},
+ // Un error con .red es «no hubo respuesta del servidor» (sin internet, señal muy débil o servicio caído); con .ses, «la sesión venció».
+ async q(path,{ms=60000,...opt}={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);let r,tx;
+  try{r=await fetch(CFG.supabaseUrl+'/rest/v1/'+path,{...opt,headers:this.h(),signal:c.signal});tx=await r.text()}catch(e){throw errRed()}finally{clearTimeout(t)}
+  if([408,429,502,503,504].includes(r.status)||r.status>=520)throw errRed();
+  if(!r.ok)throw Object.assign(new Error(tx),{status:r.status});
+  if(!tx)return null;try{return JSON.parse(tx)}catch(e){throw errRed()}}, // una red wifi con página de ingreso responde HTML
+ async rpc(f,args,ms){return this.q('rpc/'+f,{method:'POST',body:JSON.stringify(args||{}),ms})},
  async login(ced,cl){this.tok=null;const j=await this.rpc('login',{p_cedula:ced,p_clave:cl});
   this.aviso=j?.error==='bloqueado'?`Demasiados intentos fallidos. Espere ${j.minutos} ${j.minutos===1?'minuto':'minutos'} e intente de nuevo, o pida a la asistente de producción una clave nueva.`:'Usuario o clave incorrecta.'+(j?.quedan<=2?` Le ${j.quedan===1?'queda 1 intento':'quedan '+j.quedan+' intentos'} antes de bloquearse 15 minutos.`:'');
   if(!j||!j.token)return false;this.tok=j.token;this.cambiar=!!j.cambiar;SES.set({t:j.token,ced});return true}};
 const SES={k:'insuplat_sesion',get(){try{return JSON.parse(localStorage.getItem(this.k))}catch(e){return null}},set(o){try{localStorage.setItem(this.k,JSON.stringify(o))}catch(e){}},del(){try{localStorage.removeItem(this.k)}catch(e){}document.documentElement.classList.remove('ses')}};
+/* ============ guardar sin internet ============
+   Solo las actividades diarias. Si no hay respuesta del servidor, el registro queda en COLA (localStorage de este equipo)
+   y sincronizar() lo envía cuando vuelve la señal. FOTO es la última copia de los datos, para abrir la app sin señal.
+   No se duplica: cada registro viaja con su mismo id, y el stock lo descuenta la base una sola vez por id. */
+const RED={off:false,vencida:false,soloAct:false,enviando:false,repintar:false};
+const TAB_FOTO=['catalogos','actividades','productos','lotes','movs'];
+const COLA={k:'insuplat_cola',txt:null,mem:[],
+ todo(){let t=null;try{t=localStorage.getItem(this.k)}catch(e){}if(t!==this.txt){this.txt=t;try{this.mem=JSON.parse(t)||[]}catch(e){this.mem=[]}}return this.mem},
+ mia(){return ME?this.todo().filter(e=>e.uid===ME.id):[]},
+ de(id){return this.mia().find(e=>e.id===id)},
+ escribe(L){try{if(L.length)localStorage.setItem(this.k,JSON.stringify(L));else localStorage.removeItem(this.k)}catch(e){throw new Error('Este equipo no tiene espacio para guardar el registro sin internet. No se guardó.')}},
+ pon(e){const L=[...this.todo()],i=L.findIndex(x=>x.uid===e.uid&&x.id===e.id);if(i<0)L.push(e);else L[i]=e;this.escribe(L)},
+ quita(e){this.escribe(this.todo().filter(x=>!(x.uid===e.uid&&x.id===e.id)))},
+ // op: add | upd | del. d = el registro completo; prev = cómo estaba en la base antes de tocarlo sin internet;
+ // v = versión de lo escrito; v1 = primera versión que se intentó enviar (pudo haber llegado aunque se perdiera la respuesta).
+ encola(op,id,d,prev){const y=this.de(id);if(!y)navigator.storage?.persist?.().catch(()=>{});
+  if(y&&op==='del'&&y.op==='add'&&!y.v1){this.quita(y);pintaRed();return}
+  this.pon({uid:ME.id,nom:ME.nombre,op:op==='upd'&&y?.op==='add'?'add':op,id,d,prev:y?y.prev:prev||null,v1:y?.v1,v:uid(),en:y?.en||new Date().toISOString()});pintaRed();setTimeout(sincronizar,1500)}};
+const FOTO={t:0,
+ bd(){return new Promise((ok,no)=>{const r=indexedDB.open('insuplat',1);r.onupgradeneeded=()=>r.result.createObjectStore('foto');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})},
+ async op(modo,f){const b=await this.bd();try{return await new Promise((ok,no)=>{const x=b.transaction('foto',modo),q=f(x.objectStore('foto'));x.oncomplete=()=>ok(q.result);x.onerror=x.onabort=()=>no(x.error)})}finally{b.close()}},
+ async lee(ced){try{const f=await this.op('readonly',o=>o.get('ultima'));return f&&f.ced===ced?f:null}catch(e){return null}},
+ borra(){clearTimeout(this.t);return this.op('readwrite',o=>o.delete('ultima')).catch(()=>{})},
+ // Solo para quien registra actividades, y solo lo que esa pantalla necesita.
+ guarda(){clearTimeout(this.t);this.t=setTimeout(()=>{if(CFG.modo!=='supabase'||!ME)return;const fs=Object.keys(FINCAS).filter(f=>can('act',f,true));if(!fs.length)return void this.borra();
+  const T={};TAB_FOTO.forEach(t=>T[t]=S[t]||[]);T.actividades=T.actividades.filter(a=>fs.includes(a.finca));
+  this.op('readwrite',o=>o.put({ced:ME.cedula,yo:ME,en:new Date().toISOString(),T},'ultima')).catch(e=>console.error(e))},800)}};
+// Lo que falta enviar se ve encima de lo que trae la base (también su descuento de stock).
+function superponer(){COLA.mia().forEach(e=>{S.actividades=(S.actividades||[]).filter(x=>x.id!==e.id);if(e.op!=='del')S.actividades.push({...e.d,id:e.id});stockLocal('actividades',e.id,e.op==='del'?null:{...e.d,id:e.id})})}
+const pasajero=e=>!!(e&&(e.red||e.ses));
+// Un rechazo de permisos puede ser solo la sesión vencida: se pregunta a la base quién soy.
+async function clasifica(e){if(e.red)RED.off=true;else if(e.status===401||e.status===403||/42501/.test(e.message||'')){try{if(!await SB.rpc('mi_rol',{},12000)){RED.vencida=true;e=errSes()}}catch(x){if(x.red){RED.off=true;e=x}}}pintaRed();return e}
+// PATCH y DELETE con la sesión vencida no dan error: responden una lista vacía.
+async function conFilas(r,vacio){if(Array.isArray(r)&&!r.length){if(!await SB.rpc('mi_rol',{},12000)){RED.vencida=true;throw errSes()}if(vacio)throw new Error(vacio)}return r}
+const ES_ACT=t=>t==='actividades'&&CFG.modo==='supabase';
+// Intenta enviar una actividad; true = quedó en la base, false = quedó guardada en este equipo.
+async function enviaOEncola(op,id,d,prev,f){if(!RED.off&&!RED.vencida&&!COLA.de(id)){try{await f();return true}catch(e0){const e=await clasifica(e0);if(!pasajero(e))throw e;COLA.encola(op,id,d,prev);const y=COLA.de(id);if(y)COLA.pon({...y,v1:y.v});return false}}
+ COLA.encola(op,id,d,prev);return false}
 const DB={
- async load(t){if(CFG.modo==='supabase'){const vistos=new Set(),out=[];const N=1000;for(let from=0;;from+=N){const p=await SB.q(t+'?select=id,d&order=id&limit='+N+'&offset='+from);let nuevos=0;for(const x of p)if(!vistos.has(x.id)){vistos.add(x.id);out.push({...x.d,id:x.id});nuevos++}if(p.length<N||!nuevos)break}S[t]=out}else S[t]=LS.get(t)||[];return S[t]},
- async add(t,row){row.id=row.id||uid();row.creadoEn=row.creadoEn||new Date().toISOString();row.creadoPor=row.creadoPor||ME?.nombre||'';
-  if(CFG.modo==='supabase'){const{id,...d}=row;await SB.q(t,{method:'POST',body:JSON.stringify({id,d})})}
-  (S[t]=S[t]||[]).push(row);if(CFG.modo!=='supabase'){LS.set(t,S[t]);stockLocal(t,row.id,row)}return row},
+ async load(t,ms){if(CFG.modo==='supabase'){if(RED.off&&ME&&!RED.enviando)throw errRed();const vistos=new Set(),out=[];const N=1000;
+   try{for(let from=0;;from+=N){const p=await SB.q(t+'?select=id,d&order=id&limit='+N+'&offset='+from,{ms});let nuevos=0;for(const x of p)if(!vistos.has(x.id)){vistos.add(x.id);out.push({...x.d,id:x.id});nuevos++}if(p.length<N||!nuevos)break}
+    if(!out.length&&S[t]?.length&&ME)await conFilas([])}catch(e){throw ME?await clasifica(e):e}
+   S[t]=out;if(ME&&(t==='actividades'||t==='movs'))superponer();if(ME&&TAB_FOTO.includes(t))FOTO.guarda()}else S[t]=LS.get(t)||[];return S[t]},
+ async add(t,row){row.id=row.id||uid();row.creadoEn=row.creadoEn||new Date().toISOString();row.creadoPor=row.creadoPor||ME?.nombre||'';const{id,...d}=row;let env=true;
+  const f=()=>SB.q(t,{method:'POST',body:JSON.stringify({id,d}),ms:ES_ACT(t)?20000:undefined});
+  if(ES_ACT(t))env=await enviaOEncola('add',id,d,null,f);else if(CFG.modo==='supabase')try{await f()}catch(e){throw await clasifica(e)}
+  S[t]=(S[t]||[]).filter(x=>x.id!==id);S[t].push(row);if(CFG.modo!=='supabase')LS.set(t,S[t]);if(CFG.modo!=='supabase'||!env)stockLocal(t,id,row);if(ES_ACT(t))FOTO.guarda();return row},
  async addMany(t,rows){rows.forEach(r=>{r.id=r.id||uid();r.creadoEn=r.creadoEn||new Date().toISOString();r.creadoPor=r.creadoPor||ME?.nombre||''});
-  if(CFG.modo==='supabase')for(let i=0;i<rows.length;i+=500)await SB.q(t,{method:'POST',body:JSON.stringify(rows.slice(i,i+500).map(({id,...d})=>({id,d})))});
+  if(CFG.modo==='supabase')try{for(let i=0;i<rows.length;i+=500)await SB.q(t,{method:'POST',body:JSON.stringify(rows.slice(i,i+500).map(({id,...d})=>({id,d})))})}catch(e){throw await clasifica(e)}
   (S[t]=S[t]||[]).push(...rows);if(CFG.modo!=='supabase'){LS.set(t,S[t]);rows.forEach(r=>stockLocal(t,r.id,r))}},
- async upd(t,id,patch){const r=S[t].find(x=>x.id===id);if(!r)return;Object.assign(r,patch,{editadoEn:new Date().toISOString(),editadoPor:ME?.nombre||''});
-  if(CFG.modo==='supabase'){const{id:_,...d}=r;await SB.q(t+'?id=eq.'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({d})})}else{LS.set(t,S[t]);stockLocal(t,id,r)}return r},
- async del(t,id){if(CFG.modo==='supabase')await SB.q(t+'?id=eq.'+encodeURIComponent(id),{method:'DELETE'});S[t]=S[t].filter(x=>x.id!==id);if(CFG.modo!=='supabase'){LS.set(t,S[t]);stockLocal(t,id,null)}}};
+ async upd(t,id,patch){const r=S[t].find(x=>x.id===id);if(!r)throw new Error('Ese registro ya no existe. Recargue la página.');
+  const n={...r,...patch,editadoEn:new Date().toISOString(),editadoPor:ME?.nombre||''},{id:_,...d}=n;let env=true;
+  const f=async()=>conFilas(await SB.q(t+'?id=eq.'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({d}),ms:ES_ACT(t)?20000:undefined}),'El registro ya no existe o no tiene permiso para cambiarlo.');
+  if(ES_ACT(t))env=await enviaOEncola('upd',id,d,{...r},f);else if(CFG.modo==='supabase')try{await f()}catch(e){throw await clasifica(e)}
+  Object.assign(r,n);if(CFG.modo!=='supabase')LS.set(t,S[t]);if(CFG.modo!=='supabase'||!env)stockLocal(t,id,r);if(ES_ACT(t))FOTO.guarda();return r},
+ async del(t,id){let env=true;const f=async()=>conFilas(await SB.q(t+'?id=eq.'+encodeURIComponent(id),{method:'DELETE',ms:ES_ACT(t)?20000:undefined}));
+  if(ES_ACT(t)){const{id:_,...d}=S[t].find(x=>x.id===id)||{};env=await enviaOEncola('del',id,d,{...d,id},f)}else if(CFG.modo==='supabase')try{await f()}catch(e){throw await clasifica(e)}
+  S[t]=S[t].filter(x=>x.id!==id);if(CFG.modo!=='supabase')LS.set(t,S[t]);if(CFG.modo!=='supabase'||!env)stockLocal(t,id,null);if(ES_ACT(t))FOTO.guarda()}};
+
+/* --- envío de lo pendiente --- */
+const orden=v=>Array.isArray(v)?v.map(orden):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,orden(v[k])])):v;
+const mismo=(a,b,ks)=>{const f=x=>{const o={...x};delete o.id;delete o.enviadoEn;return JSON.stringify(orden(ks?Object.fromEntries(ks.map(k=>[k,o[k]??''])):o))};return f(a)===f(b)};
+const choque=(m,forzable,srv)=>Object.assign(new Error(m),{choque:true,forzable,con:srv?.id||''});
+const puedeSobre=a=>esAsis()||ME.rol==='admin_platano'||(a.creadoPor===ME.nombre&&a.estado!=='Revisado');
+async function enviarUno(e){const url='actividades?id=eq.'+encodeURIComponent(e.id),ms=20000;const trae=async()=>{const r=await SB.q(url+'&select=id,d',{ms});return r?.[0]?{...r[0].d,id:r[0].id}:null};
+ const ya=new Date().toISOString(),d=e.op==='add'?{...e.d,enviadoEn:ya}:e.d;const mete=()=>SB.q('actividades',{method:'POST',body:JSON.stringify({id:e.id,d}),ms});
+ const cambia=async(id,x)=>conFilas(await SB.q('actividades?id=eq.'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({d:x}),ms}),'No tiene permiso para cambiar este registro.');
+ if(e.op==='add'){d.consumos=conConsumo(d,d).consumos; // con el inventario al día, por si el producto se creó mientras tanto
+  if(e.forzar&&e.forzar!==e.id){await DB.load('actividades',ms*2);const g=S.actividades.find(a=>a.id===e.forzar);if(g){if(!puedeSobre(g))throw choque('El registro que ya existe fue revisado o es de otra persona.',false,g);const{id,...x}=g;await cambia(id,{...x,...d,creadoPor:x.creadoPor,creadoEn:x.creadoEn,editadoEn:ya,editadoPor:ME.nombre});return}}
+  try{await mete();return}catch(x){if(!esDupl(x))throw x}
+  const y=await trae();
+  if(!y){await DB.load('actividades',ms*2);const g=S.actividades.find(a=>a.id!==e.id&&a.creadoPor!=='Histórico Excel'&&claveAct(a)===claveAct(d)&&!COLA.de(a.id));if(!g)throw new Error('La base no aceptó el registro.');
+   if(mismo(g,d,['jornal','precio','bono','cant','rend','cantMat','medida','material','otrosMat','obs']))return;
+   throw choque(`Ya había un registro igual (misma fecha, lote, actividad y trabajador), ingresado por ${g.creadoPor||'otra persona'}, con otros valores.`,puedeSobre(g),g)}
+  if(e.v1===e.v||mismo(y,d,Object.keys(d).filter(k=>k!=='consumos'&&k!=='enviadoEn')))return; // el envío anterior sí llegó, solo se perdió la respuesta
+  if(!e.forzar&&y.editadoPor&&y.editadoPor!==ME.nombre)throw choque(`${y.editadoPor} cambió este registro mientras usted no tenía internet.`,puedeSobre(y),y);
+  await cambia(e.id,d);return}
+ const y=await trae();
+ if(e.op==='del'){if(!y)return;if(!e.forzar&&y.editadoEn!==e.prev?.editadoEn&&y.editadoPor!==ME.nombre)throw choque(`${y.editadoPor||'Otra persona'} cambió este registro mientras usted no tenía internet; no se eliminó.`,puedeSobre(y),y);
+  await conFilas(await SB.q(url,{method:'DELETE',ms}),'No tiene permiso para eliminar este registro.');return}
+ if(!y){if(e.forzar){await mete();return}throw choque('Este registro fue eliminado por otra persona mientras usted no tenía internet.',true,null)}
+ if(mismo(y,d))return;
+ if(!e.forzar&&y.editadoEn!==e.prev?.editadoEn&&y.editadoPor!==ME.nombre)throw choque(`${y.editadoPor||'Otra persona'} cambió este registro mientras usted no tenía internet.`,puedeSobre(y),y);
+ await cambia(e.id,e.forzar?{...y,...d,id:undefined}:d)}
+async function sincronizar(){if(CFG.modo!=='supabase'||!ME||RED.enviando||navigator.onLine===false)return;const por=()=>COLA.mia().filter(e=>!e.err);
+ if(RED.repintar)repinta();if(!RED.off&&(RED.vencida||!por().length))return;
+ const corre=async()=>{RED.enviando=true;pintaRed();let n=0,malos=0;const yo=ME.id;
+  try{const rol=await SB.rpc('mi_rol',{},12000);RED.vencida=!rol;if(!rol){RED.off=false;return}
+   if(por().length)await DB.load('productos');
+   for(const e of por()){if(ME?.id!==yo)return;COLA.pon({...COLA.de(e.id),v1:e.v1||e.v});
+    try{await enviarUno(e);n++;const y=COLA.de(e.id);if(y){if(y.v===e.v)COLA.quita(y);else COLA.pon({...y,op:y.op==='add'?'upd':y.op,prev:{...e.d,id:e.id}})}}
+    catch(x0){const x=await clasifica(x0);if(pasajero(x))throw x;console.error(x);malos++;const y=COLA.de(e.id);if(y&&y.v===e.v)COLA.pon({...y,err:x.choque?x.message:esDupl(x)?'Ya existe otro registro igual (misma fecha, lote, actividad y trabajador).':'El sistema no lo aceptó: '+x.message.slice(0,160),forzable:!!x.forzable,con:x.con||''})}
+    pintaRed()}
+   await refrescar();RED.off=false;
+   if(n)toast(n===1?'Se envió 1 registro que estaba guardado en este equipo':`Se enviaron ${n} registros que estaban guardados en este equipo`);if(malos)toast(malos+' registro(s) necesitan su decisión: pulse «Ver»')}
+  catch(e){if(e.red)RED.off=true;else if(!e.ses)console.error(e)}finally{RED.enviando=false;pintaRed()}};
+ if(navigator.locks)await navigator.locks.request('insuplat_envio',{ifAvailable:true},l=>l&&corre());else await corre()}
+// Trae todo de nuevo después de una desconexión y repinta sin interrumpir a quien está escribiendo.
+async function refrescar(){const id=ME.id;await cargarTodo();if(ME?.id!==id)return;const u=S.usuarios.find(x=>x.id===id);if(u)ME=u;RED.soloAct=false;FOTO.guarda();repinta()}
+function repinta(){const a=document.activeElement;if(!ME)return;if($('#dlg').open||(a&&a.closest('#main')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))){RED.repintar=true;return}RED.repintar=false;const y=scrollY;go();scrollTo(0,y)}
+const plural=(n,a,b)=>n+' '+(n===1?a:b);
+function pintaRed(){const b=$('#red');if(!b)return;const L=COLA.mia(),mal=L.filter(e=>e.err).length,n=L.length-mal;let t='',bt='',c='';
+ const reg=plural(n,'registro','registros'),pend=n?`${reg} ${n===1?'guardado':'guardados'} en este equipo`:'';
+ if(!ME)t='';
+ else if(RED.vencida){c='mal';t=`<b>Su sesión venció.</b> ${n?`${pend}: escriba su clave para ${n===1?'enviarlo':'enviarlos'}.`:'Escriba su clave para continuar.'}`;bt='<button class="sm" data-red="clave">Escribir clave</button>'}
+ else if(RED.enviando&&n&&!RED.off)t=`Enviando ${reg}…`;
+ else if(RED.off){const act=Object.keys(FINCAS).some(f=>can('act',f,true));t=`<b>Sin internet.</b> ${n?`${pend}. ${n===1?'Se enviará solo':'Se enviarán solos'} cuando vuelva la señal.`:act?'Puede seguir registrando actividades: quedan en este equipo y se envían solas cuando vuelva la señal.':'Lo que ve es lo último que se cargó.'}`}
+ else if(n)t=`${pend}, por enviar.`;
+ if(mal){c='mal';t+=`${t?'<br>':''}<b>${plural(mal,'registro necesita','registros necesitan')} su decisión.</b>`}
+ if(L.length)bt+='<button class="sm" data-red="ver">Ver</button>';
+ b.hidden=!t;b.className=c;const h=`<span>${t}</span>${bt}`;if(b._h!==h){b._h=h;b.innerHTML=h;b.querySelectorAll('[data-red]').forEach(x=>x.onclick=()=>x.dataset.red==='ver'?verPendientes():pideClave())}}
+function verPendientes(){const L=COLA.mia();const OPN={add:'Nuevo',upd:'Corrección',del:'Eliminación'};
+ modal('Registros sin enviar',L.length?`<p class="note">Están guardados solo en este equipo y navegador. No borre los datos del navegador hasta que se envíen.</p>${L.map(e=>`<div class="card pen"><b>${esc(e.d.trabajador)}</b> · ${esc(e.d.actividad)}<div class="small mute">${fdate(e.d.fecha)} · Finca ${esc(FINCAS[e.d.finca]?.n)} · Lote ${esc(e.d.lote||'-')} · ${OPN[e.op]} guardado ${new Date(e.en).toLocaleString('es-EC',{dateStyle:'short',timeStyle:'short'})}</div>${e.err?`<p class="perr">${esc(e.err)}</p><div class="row">${e.forzable?`<button class="sm pri" data-fz="${esc(e.id)}">Dejar el mío</button>`:''}${e.con||e.forzable?'':`<button class="sm ghost" data-rt="${esc(e.id)}">Volver a intentar</button>`}<button class="sm del" data-ds="${esc(e.id)}">${e.con?'Dejar el que está en el sistema':'Descartar el mío'}</button></div>`:''}</div>`).join('')}`:'<p>No hay nada pendiente: todo está enviado.</p>',L.some(e=>!e.err)?[{l:'Enviar ahora',c:'pri',f:async()=>{if(navigator.onLine===false){toast('Todavía no hay internet');return false}await sincronizar();if(COLA.mia().some(e=>!e.err)){toast(RED.vencida?'Escriba su clave para enviar':'Todavía no hay internet');return RED.vencida}verPendientes();return false}}]:[]);
+ const de=a=>dlg.querySelectorAll(`[data-${a}]`).forEach(b=>b.onclick=()=>{const e=COLA.de(b.dataset[a]);if(!e)return verPendientes();
+  if(a==='ds'){if(b.dataset.si!=='1'){b.dataset.si='1';b.textContent='Pulse otra vez para descartar el suyo';return}
+   COLA.quita(e);S.actividades=S.actividades.filter(x=>x.id!==e.id);if(e.prev)S.actividades.push({...e.prev,id:e.id});stockLocal('actividades',e.id,e.prev?{...e.prev,id:e.id}:null);
+   if(!RED.off)cargarTodo().then(()=>repinta()).catch(()=>{});RED.repintar=true;pintaRed();verPendientes()}
+  else{const{err,forzable,con,...y}=e;COLA.pon({...y,...(a==='fz'?{forzar:con||e.id}:{})});pintaRed();dlg.close();sincronizar()}});['ds','fz','rt'].forEach(de)}
+function pideClave(){modal('Su sesión venció',`<p>Escriba su clave para seguir. Lo que guardó en este equipo no se pierde.</p><label>Clave de ${esc(ME.nombre)}<input type="password" id="rcl" autocomplete="current-password"></label><p id="rce" class="perr" role="alert"></p>`,[{l:'Continuar',c:'pri',f:async()=>{const t=SB.tok,cl=$('#rcl').value;let ok=false;try{ok=await SB.login(ME.cedula,cl)}catch(e){SB.tok=t;throw e}if(!ok){SB.tok=t;$('#rce').textContent=SB.aviso;return false}
+ if(SB.cambiar&&!await claveObligatoria(cl)){SB.tok=t;pintaRed();return}RED.vencida=false;RED.off=true;pintaRed();setTimeout(sincronizar)}}]);$('#rcl').focus()}
+// En la pantalla de ingreso: avisa si en este equipo quedaron registros de alguien.
+function avisoIngreso(){const L=COLA.todo(),g=new Map();L.forEach(e=>g.set(e.nom,(g.get(e.nom)||0)+1));const p=$('#lpen');p.hidden=!L.length;p.textContent=L.length?'En este equipo hay registros sin enviar de '+[...g].map(([n,c])=>`${n} (${c})`).join(', ')+'. Se envían cuando esa persona ingrese con su usuario.':''}
+addEventListener('online',()=>sincronizar());addEventListener('offline',()=>{if(CFG.modo==='supabase'){RED.off=true;pintaRed()}});
+addEventListener('storage',e=>{if(e.key===COLA.k)pintaRed()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)sincronizar()});
+setInterval(sincronizar,30000);$('#dlg').addEventListener('close',()=>setTimeout(()=>{if(RED.repintar)repinta()}));
+
 const CAT=f=>{const c=(S.catalogos||[]).find(x=>x.id===f);return {...COMUN,...CAT0[f],...(c||{})}};
 
 /* ============ stock automático ============
@@ -117,14 +239,14 @@ function consumosDe(a,prev){const out=[],sin=[],mal=[];matsDe(a).filter(x=>num(x
   if(!p){sin.push(x);return}const q=aUnidad(x.cantMat,x.medida,p.unidad);if(q===null){mal.push({...x,p});return}
   out.push({codigo:p.codigo,producto:p.descripcion,unidad:p.unidad,cant:q,material:x.material})});return {out,sin,mal}}
 const conConsumo=(a,prev)=>({...a,consumos:prev?.creadoPor==='Histórico Excel'?[]:consumosDe(a,prev).out});
-async function traerStock(...t){if(CFG.modo==='supabase')try{await Promise.all(['movs',...t].map(x=>DB.load(x)))}catch(e){console.error(e);toast('Guardado, pero no se pudo traer el stock actualizado. Recargue la página.')}}
+async function traerStock(...t){if(CFG.modo==='supabase'&&!RED.off&&!RED.vencida)try{await Promise.all(['movs',...t].map(x=>DB.load(x)))}catch(e){if(pasajero(e))return;console.error(e);toast('Guardado, pero no se pudo traer el stock actualizado. Recargue la página.')}}
 function stockLocal(t,id,r){if(t!=='actividades'&&t!=='compras')return;const k=t==='compras'?'compraId':'actId';
  S.movs=(S.movs||[]).filter(x=>x[k]!==id);const com=r&&{fecha:r.fecha,finca:r.finca,[k]:id,grupo:id,responsable:r.creadoPor,creadoPor:r.creadoPor,creadoEn:new Date().toISOString()};
  if(r&&t==='actividades'&&r.creadoPor!=='Histórico Excel'){const m=new Map();(r.consumos||[]).forEach(c=>m.set(c.codigo,{...c,cant:num(c.cant)+num(m.get(c.codigo)?.cant)}));
   m.forEach(c=>{if(c.cant>0)S.movs.push({...com,id:'act-'+id+'-'+c.codigo,tipo:'Egreso',codigo:c.codigo,producto:c.producto,unidad:c.unidad,cant:c.cant,bodega:FINCAS[r.finca].bodega,ndoc:'',nEgreso:'',tercero:r.lote?'Lote '+r.lote:'',motivo:MOT_CONS,obs:r.actividad+' · '+r.trabajador})})}
  if(r&&t==='compras'&&r.stockAuto&&r.ingresado)r.items.forEach((i,n)=>{if(!i.codigo){let p=prodPorNombre(i.producto);if(!p){p={id:uid(),codigo:sigCodigo(),categoria:i.categoria||'Materiales',producto:i.producto,descripcion:i.producto,unidad:i.u||'unidad',minimo:0,estado:'Activo'};S.productos.push(p);LS.set('productos',S.productos)}i.codigo=p.codigo;i.u=p.unidad;i.p=prodLbl(p)}
   S.movs.push({...com,id:'cmp-'+id+'-'+(n+1),tipo:'Ingreso',codigo:i.codigo,producto:i.producto,unidad:i.u,cant:i.q,bodega:r.bodega,ndoc:r.nDoc,nEgreso:'',tercero:r.proveedor,motivo:'Compra',obs:'Compra '+r.tipoDoc+' '+r.nDoc})});
- if(t==='compras')LS.set('compras',S.compras);LS.set('movs',S.movs)}
+ if(CFG.modo==='supabase')return;if(t==='compras')LS.set('compras',S.compras);LS.set('movs',S.movs)}
 
 /* ============ datos iniciales ============ */
 // Usuarios de la versión de prueba (modo 'local'): solo existen en ese navegador. Los reales y sus claves están en la base.
@@ -152,7 +274,7 @@ async function sembrar(){
 const dlg=$('#dlg');
 function modal(title,body,btns=[]){dlg.innerHTML=`<div class="dh"><h2 style="margin:0">${esc(title)}</h2><button class="ghost sm" data-x>Cerrar</button></div><div class="db">${body}</div><div class="df">${btns.map((b,i)=>`<button class="${b.c||''}" data-b="${i}">${esc(b.l)}</button>`).join('')}</div>`;
  dlg.querySelector('[data-x]').onclick=()=>dlg.close();let ocupado=false;btns.forEach((b,i)=>{const el=dlg.querySelector(`[data-b="${i}"]`);el.onclick=async()=>{if(ocupado)return;ocupado=true;const bs=[...dlg.querySelectorAll('.df button')];bs.forEach(x=>x.disabled=true);const txt=el.textContent;el.textContent='Guardando…';
-  let cerrar=false;try{cerrar=await b.f()!==false}catch(e){console.error(e);toast(/23505|duplicate key/i.test(e.message||'')?'Ya existe un registro igual (misma fecha, lote, actividad y trabajador). Corrija ese registro con «Actualizar».':'Error: '+e.message)}finally{ocupado=false;if(el.isConnected){el.textContent=txt;bs.forEach(x=>x.disabled=false)}}if(cerrar&&dlg.querySelector('.df')?.contains(el))dlg.close()}});
+  let cerrar=false;try{cerrar=await b.f()!==false}catch(e){console.error(e);toast(/23505|duplicate key/i.test(e.message||'')?'Ya existe un registro igual (misma fecha, lote, actividad y trabajador). Corrija ese registro con «Actualizar».':e.red?'Sin internet: no se pudo confirmar. Cuando vuelva la señal, revise si quedó guardado antes de repetir.':e.ses?'Su sesión venció. Cierre esta ventana y pulse «Escribir clave».':'Error: '+e.message)}finally{ocupado=false;if(el.isConnected){el.textContent=txt;bs.forEach(x=>x.disabled=false)}}if(cerrar&&dlg.querySelector('.df')?.contains(el))dlg.close()}});
  if(!dlg.open)dlg.showModal();return dlg}
 function confirmar(msg,fn){modal('Confirmar',`<p>${esc(msg)}</p>`,[{l:'Cancelar',c:'ghost',f:()=>{}},{l:'Sí, continuar',c:'pri',f:fn}])}
 const opts=(a,v)=>a.map(o=>`<option ${String(o)===String(v??'')?'selected':''}>${esc(o)}</option>`).join('');
@@ -195,6 +317,7 @@ function cab(finca,mod,botones=''){const F_=FINCAS[finca];return `<div class="he
 
 /* ============ navegación ============ */
 function rutas(){const r=[];if(!ME)return r;
+ if(RED.soloAct)return Object.keys(FINCAS).filter(f=>can('act',f,true)).map(f=>[f+'-act',modNom(f,'act'),f]); // abierta sin internet: solo lo que se puede registrar
  if(typeof tienePanel==='function'&&tienePanel())r.push(['panel',panelNombre(ME.rol)]); // paneles por rol (paneles.js)
  if(!ME.rol.startsWith('resp_'))r.push(['inicio','Panel general'],['estadisticas','Estadísticas']);
  if(esAsis())r.push(['revision','Revisión de actividades']);
@@ -283,12 +406,15 @@ async function entrar(e){e.preventDefault();if(ENTRANDO)return;const ced=$('#lc'
    await cargarTodo();ME=S.usuarios.find(u=>u.cedula===ced)}
  else{await cargarTodo();const u=S.usuarios.find(u=>u.cedula===ced);if(!u||u.clave!==await hashClave(ced,cl)){$('#lerr').textContent='Usuario o clave incorrecta.';return}ME=u}
  if(!ME||ME.activo===false){$('#lerr').textContent='Usuario inactivo. Consulte con la asistente de producción.';ME=null;return}
- if(CFG.modo!=='supabase')SES.set({id:ME.id});iniciar()}catch(err){console.error(err);$('#lerr').textContent='No se pudo conectar: '+err.message}
+ if(CFG.modo!=='supabase')SES.set({id:ME.id});iniciar()}catch(err){console.error(err);$('#lerr').textContent=err.red?'Sin internet no se puede comprobar la clave.'+(await FOTO.lee(SES.get()?.ced)?' Si ya había ingresado en este equipo, recargue la página para seguir registrando.':' Intente de nuevo cuando tenga señal.'):'No se pudo conectar: '+err.message}
  finally{ENTRANDO=false;lb.disabled=false;lb.textContent='Ingresar'}}
-async function cargarTodo(){await Promise.all(TABLAS.map(t=>DB.load(t)))} // todas las tablas a la vez (antes una tras otra)
-function iniciar(){$('#login').hidden=true;$('#app').hidden=false;$('#lp').value='';verClave(false);if(ME.cambiarClave)cambiarClave(true);go()}
+async function cargarTodo(ms){await Promise.all(TABLAS.map(t=>DB.load(t,ms)))} // todas las tablas a la vez (antes una tras otra)
+function iniciar(){Object.assign(RED,{off:false,vencida:false,soloAct:false,repintar:false});listo();$('#login').hidden=true;$('#app').hidden=false;$('#lp').value='';verClave(false);if(ME.cambiarClave)cambiarClave(true);go()}
+function listo(){if(CFG.modo==='supabase'){superponer();FOTO.guarda()}pintaRed();setTimeout(sincronizar)}
 function verClave(v){$('#lp').type=v?'text':'password';const b=$('#lver');b.setAttribute('aria-pressed',v);b.querySelector('span').textContent=v?'Ocultar contraseña':'Ver contraseña'}
-function salir(){if(CFG.modo==='supabase'&&SB.tok)SB.rpc('salir').catch(()=>{});SES.del();ME=null;SB.tok=null;verClave(false);$('#side').dataset.k='';$('#app').hidden=true;$('#login').hidden=false;history.replaceState(null,'',location.pathname)}
+function salir(){const n=COLA.mia().length;if(!n&&!RED.off)return cierraSesion();
+ confirmar((n?`Tiene ${plural(n,'registro','registros')} sin enviar. No se pierden: quedan en este equipo y se envían cuando usted vuelva a ingresar aquí con internet. `:'')+(RED.off?'Ahora no hay internet: si sale, no podrá volver a ingresar hasta que haya señal. ':'')+'¿Salir de todos modos?',cierraSesion)}
+function cierraSesion(){if(CFG.modo==='supabase'&&SB.tok)SB.rpc('salir').catch(()=>{});SES.del();ME=null;SB.tok=null;FOTO.borra();pintaRed();avisoIngreso();verClave(false);$('#side').dataset.k='';$('#app').hidden=true;$('#login').hidden=false;history.replaceState(null,'',location.pathname)}
 // Con clave temporal la base no entrega datos: primero hay que crear la clave personal. Devuelve false si la persona cierra la ventana.
 function claveObligatoria(temporal){return new Promise(fin=>{let hecho=false;
  modal('Cree su clave personal','<p class="note">Ingresó con una clave temporal. Cree una clave que solo usted conozca, de al menos 6 caracteres, para poder entrar.</p><div class="fgrid"><label>Nueva clave<input type="password" id="c1" autocomplete="new-password"></label><label>Repetir clave<input type="password" id="c2" autocomplete="new-password"></label></div>',[{l:'Guardar clave',c:'pri',f:async()=>{const a=$('#c1').value,b=$('#c2').value;
@@ -511,7 +637,7 @@ const cintaDe=r=>cintasDe(r)[0]?.material||'';
 const racimosDe=r=>sum(cintasDe(r),x=>x.cantMat)||num(r.cant);
 const colsEnfunde=[{l:'Cajas/racimos',n:1,s:1,v:r=>esEnfunde(r)?racimosDe(r)/2:'',f:(v,r)=>r&&!esEnfunde(r)?'':nf(v)},
  {l:'Semana/racimos (cosecha)',v:r=>esEnfunde(r)?fdate(fCosecha(r))+' · Sem '+isoWeek(fCosecha(r))+(cintaDe(r)?' · '+cintaDe(r):''):'',h:r=>esEnfunde(r)?`${fdate(fCosecha(r))}<div class="small mute">Sem ${isoWeek(fCosecha(r))} · ${nf(racimosDe(r),0)} racimos${cintaDe(r)?' · '+esc(cintaDe(r)):''}</div>`:''}];
-function colsAct(conFinca,finca){return [{k:'fecha',l:'Fecha',f:fdate},...(conFinca?[{k:'finca',l:'Finca',f:v=>FINCAS[v]?.n}]:[]),{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'lote',l:'Lote'},{k:'trabajador',l:'Trabajador'},{k:'actividad',l:'Actividad'},{k:'jornal',l:'Jornal',n:1,s:1},{k:'precio',l:'Precio',n:1,f:money},{k:'bono',l:'Bono',n:1,s:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'cant',l:'Cant.',n:1},{k:'rend',l:'Rendimiento'},{l:'Material',v:r=>matsDe(r).map(x=>(num(x.cantMat)?nf(x.cantMat)+' ':'')+(x.medida&&x.medida!=='Ninguno'?x.medida+' ':'')+x.material).join(' + ')},{k:'obs',l:'Observaciones'},{l:'Estado',h:r=>estado(r.estado)+(r.nota?`<div class="small mute">${esc(r.nota)}</div>`:'')},{k:'creadoPor',l:'Registró'},...(finca!=='palma'?colsEnfunde:[])]}
+function colsAct(conFinca,finca){return [{k:'fecha',l:'Fecha',f:fdate},...(conFinca?[{k:'finca',l:'Finca',f:v=>FINCAS[v]?.n}]:[]),{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'lote',l:'Lote'},{k:'trabajador',l:'Trabajador'},{k:'actividad',l:'Actividad'},{k:'jornal',l:'Jornal',n:1,s:1},{k:'precio',l:'Precio',n:1,f:money},{k:'bono',l:'Bono',n:1,s:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'cant',l:'Cant.',n:1},{k:'rend',l:'Rendimiento'},{l:'Material',v:r=>matsDe(r).map(x=>(num(x.cantMat)?nf(x.cantMat)+' ':'')+(x.medida&&x.medida!=='Ninguno'?x.medida+' ':'')+x.material).join(' + ')},{k:'obs',l:'Observaciones'},{l:'Estado',h:r=>(COLA.de(r.id)?'<span class="st s-Local">Sin enviar</span> ':'')+estado(r.estado)+(r.nota?`<div class="small mute">${esc(r.nota)}</div>`:'')},{k:'creadoPor',l:'Registró'},...(finca!=='palma'?colsEnfunde:[])]}
 function formAct(f,id,re){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.materiales,...prods().filter(p=>p.estado!=='Inactivo'&&['Insumos','Materiales'].includes(p.categoria)&&p.descripcion&&!c0.materiales.some(m=>prodPorNombre(m)?.codigo===p.codigo)).map(p=>p.descripcion)]);const ids={};const c=CAT(f),r=id?S.actividades.find(a=>a.id===id):{fecha:today(),sub:c.subfincas[0],jornal:1,bono:0,rend:'Ninguno',medida:'Ninguno',material:'',cantMat:0,cant:0};
  const mio=!id||r.creadoPor===ME.nombre;const puede=can('act',f,true)&&(esAsis()||ME.rol==='admin_platano'||(mio&&r.estado!=='Revisado'));
  const defs=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'sub',l:'Finca / sector',t:'sel',o:c.subfincas,blank:false},{k:'lote',l:'Lote',t:'sel',o:c.lotes},{k:'actividad',l:'Actividad',t:'dl',o:c.actividades,w:'w2'},
@@ -525,7 +651,7 @@ function formAct(f,id,re){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.materia
   <div class="fgrid"><label>Kilos utilizados en el día<input id="p_kg" type="number" step="any" inputmode="decimal"></label><label>Flores totales en el día<input id="p_fl" type="number" step="any" inputmode="decimal"></label><label>Kilos por flor<input id="p_kpf" readonly tabindex="-1" style="background:var(--bg);font-weight:700"></label></div>
   <div id="p_ws" style="margin-top:10px"></div></div></div>
   <div class="casilla c2"><h3>Casilla 2 · Todo el personal <span class="small mute">(sin pago · misma fecha, finca y lote)</span></h3><p class="small mute" style="margin:0 0 8px">Ej.: Cosecha de fruta (racimos) · 1313 Racimos. Si no aplica, deje la actividad vacía y solo se guarda la casilla 1.</p><div class="fgrid">${defs2.map(d=>F(d,r2v[d.k])).join('')}</div></div><div id="stk" class="stk" aria-live="polite"></div>`;
- const rev=id&&esAsis()?`<div class="card" style="margin-top:14px;background:var(--bg)"><b>Revisión</b> ${estado(r.estado)}<label style="margin-top:8px">Nota para el responsable<input id="rnota" value="${esc(r.nota||'')}"></label><p class="small mute" style="margin:6px 0 0">Registrado por ${esc(r.creadoPor)} ${r.creadoEn?'el '+new Date(r.creadoEn).toLocaleString('es-EC'):''}${r.editadoPor?' · editado por '+esc(r.editadoPor):''}</p></div>`:'';
+ const rev=id&&esAsis()?`<div class="card" style="margin-top:14px;background:var(--bg)"><b>Revisión</b> ${estado(r.estado)}<label style="margin-top:8px">Nota para el responsable<input id="rnota" value="${esc(r.nota||'')}"></label><p class="small mute" style="margin:6px 0 0">Registrado por ${esc(r.creadoPor)} ${r.creadoEn?'el '+new Date(r.creadoEn).toLocaleString('es-EC'):''}${r.enviadoEn?' sin internet, llegó al sistema el '+new Date(r.enviadoEn).toLocaleString('es-EC'):''}${r.editadoPor?' · editado por '+esc(r.editadoPor):''}</p></div>`:'';
  // Lo que se guardará: en registros nuevos, uno por trabajador marcado más el de «Todo el personal».
  const datos=()=>({...calcAct(leer(dlg,defs)),otrosMat:leerOtrosMat()});
  const filas=()=>{const o=datos();if(id)return [o];const ws=$$('#wch input:checked').map(x=>x.value),P=polvoAna(),t=leer(dlg,defs2);
@@ -535,7 +661,7 @@ function formAct(f,id,re){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.materia
  if(id&&puede)B.push({l:'Eliminar',c:'del',f:()=>{confirmar('¿Eliminar este registro de actividad?'+((r.consumos||[]).length?' El material que se había descontado vuelve al inventario.':''),async()=>{await DB.del('actividades',id);await traerStock();toast('Eliminado');re()});return false}});
  if(id&&esAsis()){B.push({l:'Marcar observado',c:'ghost',f:async()=>{if(medidaMala())return false;await DB.upd('actividades',id,{...conConsumo(datos(),r),estado:'Observado',nota:$('#rnota').value});await traerStock();toast('Marcado como observado');re()}});B.push({l:'Guardar y marcar revisado',c:'pri',f:async()=>{if(medidaMala())return false;await DB.upd('actividades',id,{...conConsumo(datos(),r),estado:'Revisado',nota:$('#rnota').value,revisadoPor:ME.nombre});await traerStock();toast('Revisado');re()}})}
  else if(puede)B.push({l:id?'Guardar cambios':'Guardar registro',c:f==='palma'?'pri':'pl',f:async()=>{const o=datos();if(!o.fecha){toast('La fecha es obligatoria');return false}if(medidaMala())return false;if(id&&!o.actividad){toast('La actividad es obligatoria');return false}
-  if(id){await DB.upd('actividades',id,{...conConsumo(o,r),estado:esAsis()?r.estado:'Pendiente'});await traerStock();toast('Cambios guardados')}
+  if(id){await DB.upd('actividades',id,{...conConsumo(o,r),estado:esAsis()?r.estado:'Pendiente'});await traerStock();toast(COLA.de(id)?'Cambios guardados en este equipo, por enviar':'Cambios guardados')}
   else{const ws=$$('#wch input:checked').map(x=>x.value),t=leer(dlg,defs2),hay2=!!t.t_actividad;
    if(ws.length&&!o.actividad){toast('Escriba la actividad de la casilla 1');return false}
    if(o.actividad&&!ws.length){toast('Marque al menos un trabajador en la casilla 1');return false}
@@ -597,7 +723,7 @@ const normA=v=>String(v??'').trim().toLowerCase();
 const claveAct=a=>[a.finca,a.fecha,a.lote||'',normA(a.actividad),normA(a.trabajador)].join('|');
 const esDupl=e=>/23505|duplicate key|unique/i.test(e?.message||'');
 async function guardarActs(f,o,ws,ids){
- if(CFG.modo==='supabase')await DB.load('actividades'); // traer lo último de la base antes de decidir
+ if(CFG.modo==='supabase')try{await DB.load('actividades',15000)}catch(e){if(!pasajero(e))throw e} // traer lo último de la base antes de decidir; sin internet se decide con lo que hay en el equipo
  let nuevos=0,act=0,omit=0;const add=[];
  for(const w of ws){const fila={...o,finca:f,trabajador:w},k=claveAct(fila);
   const ex=S.actividades.find(a=>a.finca===f&&a.creadoPor!=='Histórico Excel'&&claveAct(a)===k)||(ids[w]&&S.actividades.find(a=>a.id===ids[w]));
@@ -609,10 +735,11 @@ async function guardarActs(f,o,ws,ids){
   catch(e){if(!esDupl(e))throw e; // ya estaba en la base (doble clic o reintento): se actualiza en vez de duplicar
    await DB.load('actividades');const ex=S.actividades.find(a=>a.id===row.id||(a.creadoPor!=='Histórico Excel'&&claveAct(a)===claveAct(row)));
    if(ex){const{id:_,...resto}=row;await DB.upd('actividades',ex.id,resto);act++}}}
+ if(CFG.modo==='supabase'&&(RED.off||RED.vencida)&&(nuevos||act))return plural(nuevos+act,'registro guardado','registros guardados')+' en este equipo, por enviar'+(omit?' · '+omit+' no se cambiaron porque ya fueron revisados o son de otro usuario':'');
  return [nuevos?nuevos+' registro(s) nuevo(s)':'',act?act+' registro(s) ya existía(n) y se actualizaron':'',omit?omit+' no se cambiaron porque ya fueron revisados o son de otro usuario':''].filter(Boolean).join(' · ')||'Sin cambios'}
 // «Actualizar»: elegir un registro ya guardado y corregirlo (modifica el mismo registro, no crea otro).
 async function elegirActualizar(f,re){
- if(CFG.modo==='supabase'){try{await DB.load('actividades')}catch(e){toast('No se pudo traer lo último de la base')}}
+ if(CFG.modo==='supabase'){try{await DB.load('actividades',15000)}catch(e){toast(pasajero(e)?'Sin internet: se muestra lo que hay en este equipo':'No se pudo traer lo último de la base')}}
  const editable=a=>a.finca===f&&(esAsis()||ME.rol==='admin_platano'||(a.creadoPor===ME.nombre&&a.estado!=='Revisado'));
  const E=S.actividades.filter(editable);const mias=E.filter(a=>a.creadoPor!=='Histórico Excel');
  const fechas=uniq((mias.length?mias:E).map(a=>a.fecha)).sort().reverse();
@@ -1101,7 +1228,7 @@ function vCompras(m,f){const k='comp'+f;TAB[k]=TAB[k]||'all';const re=()=>vCompr
 /* ============ USUARIOS ============ */
 // Pide a la base una clave temporal al azar y la muestra una sola vez.
 async function claveNueva(u,re){const k=await SB.rpc('nueva_clave_temporal',{p_cedula:u.cedula});if(!k){toast('No se pudo crear la clave');return false}
- u.cambiarClave=true;if(u.cedula===ME.cedula){salir();}else re();
+ u.cambiarClave=true;if(u.cedula===ME.cedula)cierraSesion();else re();
  modal('Clave temporal de '+u.nombre,`<p>Entréguesela solo a esa persona. No se volverá a mostrar.</p><p>Usuario: <b>${esc(u.cedula)}</b><br>Clave temporal: <b style="font-size:20px;letter-spacing:1px;user-select:all">${esc(k)}</b></p><p class="small mute">Al entrar deberá crear su propia clave.</p>`);return false}
 function vUsuarios(m){const re=()=>vUsuarios(m);const U=S.usuarios;
  const cols=[{k:'cedula',l:'Cédula',h:r=>esc(r.cedula)+(cedulaValida(r.cedula)?'':' <span class="st s-Observado">por completar</span>')},{k:'nombre',l:'Nombre'},{k:'cargo',l:'Cargo / área'},{l:'Rol en el sistema',v:r=>ROLES[r.rol]},{l:'Estado',h:r=>r.activo===false?'<span class="st s-Observado">Inactivo</span>':r.cambiarClave?'<span class="st s-Pendiente">Clave temporal</span>':'<span class="st s-Revisado">Activo</span>'}];
@@ -1361,9 +1488,14 @@ function panPresidenta(out,re){const M=mesesConDatos();const mes=PNL.pMes&&M.inc
  if(CFG.modo!=='supabase'){await sembrar();$('#demousers').innerHTML=`<p>Cédulas provisionales (la asistente las cambia por las reales en «Usuarios»). Clave temporal: <b>${CLAVE0}</b></p><ul style="padding-left:18px;margin:0">${USU0.map((u,i)=>`<li>${'000000000'+(i+1)} · ${esc(u[0])} (${esc(u[1])})</li>`).join('')}</ul>`}else $('#demoinfo').hidden=true;
  // Mantener la sesión al refrescar la página: se guarda en este navegador hasta que el usuario pulse «Salir» o la sesión venza.
  const ses=SES.get();
- if(ses){try{if(CFG.modo==='supabase')SB.tok=ses.t;await cargarTodo();ME=(S.usuarios||[]).find(u=>CFG.modo==='supabase'?u.cedula===ses.ced:u.id===ses.id);
-  if(ME&&ME.activo!==false){$('#login').hidden=true;$('#app').hidden=false;go()}else{ME=null;SB.tok=null;SES.del();$('#lerr').textContent='Su sesión terminó. Ingrese de nuevo.'}}
-  catch(e){console.error(e);ME=null;SB.tok=null;SES.del();$('#lerr').textContent='No se pudo conectar. Revise su internet e ingrese de nuevo.'}}
+ if(ses){const sb=CFG.modo==='supabase',foto=sb?await FOTO.lee(ses.ced):null;
+  try{if(sb)SB.tok=ses.t;if(foto&&navigator.onLine===false)throw errRed();await cargarTodo(foto?12000:undefined);ME=(S.usuarios||[]).find(u=>sb?u.cedula===ses.ced:u.id===ses.id);
+   if(ME&&ME.activo!==false){listo();$('#login').hidden=true;$('#app').hidden=false;go()}
+   else{if(ME||!sb)SES.del();ME=null;SB.tok=null;$('#lc').value=sb?ses.ced:'';$('#lerr').textContent='Su sesión terminó. Ingrese de nuevo.'}}
+  catch(e){console.error(e);ME=null;
+   if(e.red&&foto){TABLAS.forEach(t=>S[t]=foto.T[t]||[]);ME=foto.yo;RED.off=RED.soloAct=true;superponer();$('#login').hidden=true;$('#app').hidden=false;go();pintaRed()}
+   else{SB.tok=null;if(!e.red)SES.del();$('#lerr').textContent='No se pudo conectar. Revise su internet y recargue la página.'}}}
+ if(!ME)avisoIngreso();
  document.documentElement.classList.remove('ses');
 })();
 }
