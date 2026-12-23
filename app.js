@@ -982,8 +982,23 @@ const edate=(s,n)=>{const d=pd(s);if(!d)return '';const y=d.getFullYear(),m=d.ge
 const polCalc=o=>{const tot=Array.from({length:NCORTES},(_,i)=>num(o['c'+(i+1)])).reduce((a,b)=>a+b,0);const saldo=num(o.flores)-tot;const fc=edate(o.fecha,6);
  return {...o,mes:mesDe(o.fecha),sem:semXL(o.fecha),sk:skXL(o.fecha),fCorte:fc,semCorte:semXL(fc),tot,saldo,est:saldo>0?'FALTANTE':'COMPLETO'}};
 const polTag=e=>`<span class="st ${e==='COMPLETO'?'s-Revisado':'s-Pendiente'}">${esc(e)}</span>`;
-function filasPol(){const P=(S.polinizacion||[]).slice().sort((a,b)=>num(a.n)-num(b.n)||(a.fecha||'').localeCompare(b.fecha||'')||(a.creadoEn||'').localeCompare(b.creadoEn||''));
- return P.map((p,i)=>({...polCalc(p),_n:p.n||i+1}))}
+// Como en el Excel: un registro por lote y semana (lunes a domingo) con la suma de flores de las actividades
+// «Polinización» de Palma; la fecha es el último día polinizado de esa semana en ese lote (comprobado con el respaldo).
+// Los cortes se escriben a mano y se guardan en «polinizacion» con el campo auto = clave semana|lote: si luego se
+// corrige la actividad, las flores se recalculan y los cortes no se pierden. Un registro manual de la misma semana y
+// lote reemplaza a la suma automática (no se cuenta dos veces).
+const polClave=(fecha,lote)=>{const w=isoWeek(fecha);return w?isoAnio(fecha)+'-'+pad(w)+'|'+(lote||''):''};
+const esPolAct=a=>a.finca==='palma'&&normA(a.actividad).includes('poliniz')&&!esTodo(a.trabajador)&&a.fecha;
+function polAuto(){const g=new Map();(S.actividades||[]).filter(esPolAct).forEach(a=>{const lote=a.lote?'Lote '+String(a.lote).replace(/^lote\s*/i,''):'';const k=polClave(a.fecha,lote);
+  if(!g.has(k))g.set(k,{auto:k,lote,fecha:'',flores:0,nAct:0});const x=g.get(k);x.flores+=num(a.cant);x.nAct++;if(a.fecha>x.fecha)x.fecha=a.fecha});return g}
+function filasPol(){const G=polAuto(),todos=S.polinizacion||[];
+ const man=todos.filter(p=>!p.auto),guard=new Map(todos.filter(p=>p.auto).map(p=>[p.auto,p]));const conMan=new Set(man.map(p=>polClave(p.fecha,p.lote)));
+ const L=man.map(p=>({...p,origen:'Manual'}));
+ G.forEach((x,k)=>{if(conMan.has(k))return;const gu=guard.get(k);L.push({...(gu||{}),id:gu?gu.id:'auto:'+k,finca:'palma',auto:k,lote:x.lote,fecha:x.fecha,flores:x.flores,nAct:x.nAct,origen:'Actividades'})});
+ // cortes guardados cuya semana ya no tiene actividades: se muestran con las flores que tenía al guardarlos
+ guard.forEach((p,k)=>{if(!G.has(k)&&!conMan.has(k))L.push({...p,origen:'Actividades (sin actividades ahora)'})});
+ L.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||String(a.lote).localeCompare(String(b.lote),'es',{numeric:true})||(a.creadoEn||'').localeCompare(b.creadoEn||''));
+ return L.map((p,i)=>({...polCalc(p),_n:i+1}))}
 function vPolin(m,f){const k='polin';TAB[k]=TAB[k]||'reg';const c=CAT(f);const re=()=>vPolin(m,f);const w=can('polin',f,true);
  const btn=w&&TAB[k]==='reg'?'<button class="pri" id="nuevo">+ Registro de polinización</button>':'';
  m.innerHTML=cab(f,'polin',`${btn}<button class="ghost" id="exp">Exportar</button>`)+tabs([['reg','Control polinización'],['res','Resumen polinización'],['sem','Resumen por semana']],TAB[k]);
@@ -991,17 +1006,28 @@ function vPolin(m,f){const k='polin';TAB[k]=TAB[k]||'reg';const c=CAT(f);const r
  // columnas de corte visibles: las usadas + 1 (mínimo 3), hasta 8
  const usados=Math.max(0,...P.map(r=>{let u=0;for(let i=1;i<=NCORTES;i++)if(num(r['c'+i])||num(r['s'+i]))u=i;return u}));const K=Math.min(NCORTES,Math.max(3,usados+1));
  const lotes=c.lotes.map(l=>'Lote '+l);
- const defs=[{k:'n',l:'N°',t:'num'},{k:'fecha',l:'Fecha de polinización',t:'date',req:1},{k:'lote',l:'Lote',t:'sel',o:lotes,req:1},{k:'flores',l:'Flores polinizadas',t:'num',req:1},
+ const defs=[{k:'fecha',l:'Fecha de polinización',t:'date',req:1},{k:'lote',l:'Lote',t:'sel',o:lotes,req:1},{k:'flores',l:'Flores polinizadas',t:'num',req:1},
   {k:'_m',l:'Mes',t:'calc',fmt:o=>polCalc(o).mes},{k:'_s',l:'Semana',t:'calc',fmt:o=>polCalc(o).sem},{k:'_fc',l:'Fecha de corte (fecha + 6 meses)',t:'calc',fmt:o=>fdate(polCalc(o).fCorte)},{k:'_sc',l:'Semana de corte',t:'calc',fmt:o=>polCalc(o).semCorte},
   ...Array.from({length:NCORTES},(_,i)=>[{k:'s'+(i+1),l:`Sem corte ${i+1}`,t:'num'},{k:'c'+(i+1),l:`Corte ${i+1} (racimos)`,t:'num'}]).flat(),
   {k:'_t',l:'Total racimos cortados',t:'calc',fmt:o=>nf(polCalc(o).tot,0)},{k:'_sa',l:'Saldo (flores − cortados)',t:'calc',fmt:o=>nf(polCalc(o).saldo,0)},{k:'_e',l:'Estado',t:'calc',fmt:o=>polCalc(o).est}];
  // guarda vacío (no 0) en semanas y cortes que no se llenaron, como en el Excel
  const limpiar=o=>{for(let i=1;i<=NCORTES;i++)for(const x of ['s','c']){const e=dlg.querySelector(`[name="${x}${i}"]`);if(e&&e.value.trim()==='')delete o[x+i]}return o};
- const open=crud({tabla:'polinizacion',finca:f,mod:'polin',titulo:'Control de polinización',defs,re,calc:limpiar,nuevo:{n:Math.max(0,...(S.polinizacion||[]).map(r=>num(r.n)))+1,lote:''}});
+ const openMan=crud({tabla:'polinizacion',finca:f,mod:'polin',titulo:'Control de polinización (manual)',defs,re,calc:limpiar,nuevo:{lote:''}});
+ const nuevoMan=()=>{openMan();const db=dlg.querySelector('.db');if(db)db.insertAdjacentHTML('afterbegin','<p class="note">Las polinizaciones de «Control de actividades diarias» ya se suman solas por lote y semana. Use este registro manual solo para una semana y lote sin actividades: si ya las tiene, este registro reemplaza la suma automática.</p>')};
+ // registro que viene de actividades: flores, fecha y lote no se editan aquí (se corrigen en la actividad); solo los cortes
+ const openAuto=r=>{const dA=defs.map(d=>['fecha','lote','flores'].includes(d.k)?{...d,t:'calc',fmt:o=>d.k==='fecha'?fdate(r.fecha):d.k==='flores'?nf(r.flores,0):r.lote}:d);
+  const base={fecha:r.fecha,lote:r.lote,flores:r.flores};const cc=o=>limpiar({...o,...base});const B=[];
+  if(w)B.push({l:'Guardar cortes',c:'pri',f:async()=>{const o=cc(leer(dlg,dA));const g=(S.polinizacion||[]).find(x=>x.auto===r.auto);
+   if(g){const v={...g};for(let i=1;i<=NCORTES;i++){delete v['s'+i];delete v['c'+i]}Object.assign(v,o);const{id:_,...pat}=v;
+    for(let i=1;i<=NCORTES;i++)for(const x of ['s','c'])if(!(x+i in o))pat[x+i]=null;await DB.upd('polinizacion',g.id,pat)}
+   else await DB.add('polinizacion',{...o,auto:r.auto,finca:'palma'});toast('Guardado');re()}});
+  modal('Control de polinización · '+r.lote+' · semana '+r.auto.split('|')[0].slice(5),`<p class="note">Flores sumadas de ${r.nAct||0} actividad(es) de polinización de esta semana en este lote. Para corregir flores, fecha o lote, corrija la actividad en «Control de actividades diarias»; los cortes que escriba aquí se conservan.</p>${w?'':'<p class="note">Solo lectura para su usuario.</p>'}<div class="fgrid">${dA.map(d=>F(d,r[d.k])).join('')}</div>`,B);
+  const calcs=dA.filter(d=>d.t==='calc');const up=()=>{const o=cc(leer(dlg,dA));calcs.forEach(d=>$('#f_'+d.k).value=d.fmt(o))};dlg.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',up));up()};
+ const open=id=>{if(!id)return nuevoMan();const r=P.find(x=>x.id===id);if(r&&r.auto)return openAuto(r);return openMan(id)};
  const out=document.createElement('div');m.append(out);let cols,rows;
  const fFecha=(kk,l)=>({k:kk,l,o:opVal(kk,fdate)});
  if(TAB[k]==='reg'){
-  cols=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes'},{k:'sem',l:'Semana'},{l:'Finca',v:()=>'Finca Palma'},{k:'lote',l:'Lote'},{k:'flores',l:'Flores polinizadas',n:1,s:1,f:v=>nf(v,0)},{k:'fCorte',l:'Fecha de corte',f:fdate},{k:'semCorte',l:'Semana de corte'},
+  cols=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes'},{k:'sem',l:'Semana'},{l:'Finca',v:()=>'Finca Palma'},{k:'lote',l:'Lote'},{k:'origen',l:'Origen'},{k:'flores',l:'Flores polinizadas',n:1,s:1,f:v=>nf(v,0)},{k:'fCorte',l:'Fecha de corte',f:fdate},{k:'semCorte',l:'Semana de corte'},
    ...Array.from({length:K},(_,i)=>[{l:'Sem',v:r=>r['s'+(i+1)]??''},{l:'Corte '+(i+1),n:1,s:1,v:r=>r['c'+(i+1)]??'',f:v=>v===''?'':nf(v,0)}]).flat(),
    {k:'tot',l:'Total racimos cortados',n:1,s:1,f:v=>nf(v,0)},{k:'saldo',l:'Saldo',n:1,s:1,f:v=>nf(v,0)},{k:'est',l:'Estado',h:r=>polTag(r.est)}];
   out.innerHTML=`<h2 class="tdin">Registro de control de polinización ${esc((P.slice(-1)[0]?.fecha||today()).slice(0,4))}</h2>`+filtroHTML(k,[{k:'lote',l:'Lote',o:lotes},{k:'mes',l:'Mes',o:MESES.filter(x=>P.some(r=>r.mes===x))},{k:'est',l:'Estado',o:['FALTANTE','COMPLETO']}]);

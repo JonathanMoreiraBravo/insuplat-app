@@ -1,8 +1,8 @@
 // Insuplat: guarda la app en el equipo para que abra también sin internet; los datos siempre van a Supabase.
 // Al publicar cambios: subir CACHE y los ?v= (deben ser los mismos de index.html). Todos los archivos se guardan juntos,
 // así nunca se mezcla una pantalla nueva con un programa viejo.
-const CACHE = 'insuplat-v28';
-const ARCHIVOS = ['./', 'index.html', 'app.js?v=29', 'navidad.js?v=4', 'config.js?v=4', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png', 'favicon.png', 'logo-insuplat.svg'];
+const CACHE = 'insuplat-v30';
+const ARCHIVOS = ['./', 'index.html', 'app.js?v=31', 'navidad.js?v=4', 'config.js?v=4', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png', 'favicon.png', 'logo-insuplat.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('insuplat-') && k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {
