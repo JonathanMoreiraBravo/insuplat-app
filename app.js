@@ -230,13 +230,15 @@ const prodPorNombre=n=>{const k=normM(n);if(!k)return null;const P=prods().filte
 const sinMaterial=m=>['','ninguno','sin funda'].includes(normM(m));
 // Cantidad escrita en la actividad llevada a la unidad del inventario; null = no se puede convertir.
 const UNI={sac:'saco',fda:'funda',unidad:'unidad',ninguno:'','':'',gal:'gal'},ENVASE=['funda','sobres','rollo','saco','caneca','tanque'];
-function aUnidad(q,med,uni){const a=UNI[normM(med)]??normM(med),b=normM(uni);const f=!a||!b||a===b?1:a==='gr'&&b==='kg'?.001:a==='kg'&&b==='gr'?1000:a==='gal'&&b==='lt'?3.785:
+// Peso de cada saco, leído de la descripción: «Acido Borico (Boro) Sacos (25kg)» → 25. Así la actividad acepta kilos o sacos.
+const kgSaco=p=>normM(p.unidad)==='saco'?num((/(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?)\b/i.exec(p.descripcion||'')||[])[1]?.replace(',','.')):0;
+function aUnidad(q,med,uni,kgS){const a=UNI[normM(med)]??normM(med),b=normM(uni);const f=!a||!b||a===b?1:a==='gr'&&b==='kg'?.001:a==='kg'&&b==='gr'?1000:a==='gal'&&b==='lt'?3.785:b==='saco'&&kgS>0&&(a==='kg'||a==='gr')?(a==='kg'?1:.001)/kgS:
  (a==='unidad'&&ENVASE.includes(b))||(b==='unidad'&&ENVASE.includes(a))||(a==='funda'&&b==='sobres')?1:null;return f===null?null:Math.round(num(q)*f*1e4)/1e4}
 const matsDe=a=>[{material:a.material,cantMat:a.cantMat,medida:a.medida},...(a.otrosMat||[])].filter(x=>!sinMaterial(x.material));
 // Qué descuenta una actividad. Si el material no cambió, conserva el producto con que ya se había descontado.
 function consumosDe(a,prev){const out=[],sin=[],mal=[];matsDe(a).filter(x=>num(x.cantMat)>0).forEach(x=>{
   const c=(prev?.consumos||[]).find(y=>normM(y.material)===normM(x.material));const p=(c&&prods().find(y=>y.codigo===c.codigo))||prodPorNombre(x.material);
-  if(!p){sin.push(x);return}const q=aUnidad(x.cantMat,x.medida,p.unidad);if(q===null){mal.push({...x,p});return}
+  if(!p){sin.push(x);return}const q=aUnidad(x.cantMat,x.medida,p.unidad,kgSaco(p));if(q===null){mal.push({...x,p});return}
   out.push({codigo:p.codigo,producto:p.descripcion,unidad:p.unidad,cant:q,material:x.material})});return {out,sin,mal}}
 const conConsumo=(a,prev)=>({...a,consumos:prev?.creadoPor==='Histórico Excel'?[]:consumosDe(a,prev).out});
 async function traerStock(...t){if(CFG.modo==='supabase'&&!RED.off&&!RED.vencida)try{await Promise.all(['movs',...t].map(x=>DB.load(x)))}catch(e){if(pasajero(e))return;console.error(e);toast('Guardado, pero no se pudo traer el stock actualizado. Recargue la página.')}}
@@ -697,10 +699,11 @@ function bindOtrosMat(meds,vis){const L=$('#oml');if(!L)return;$('#omadd').oncli
 // Aviso en vivo: qué se va a descontar, cuánto hay y cuánto queda.
 function avisoStock(f,filas,prev){const B=FINCAS[f].bodega;if(prev?.creadoPor==='Histórico Excel')return matsDe(prev).length?'<p class="small mute">Registro histórico del Excel: no mueve el inventario.</p>':'';
  const T=new Map(),sin=new Set(),mal=new Map(),quien=new Map();
+ const kgDe=x=>{const k=kgSaco(prods().find(p=>p.codigo===x.codigo)||{});return k?` ${esc(x.unidad)} (${nf(r4(x.cant*k))} kg)`:''};
  filas.forEach(a=>{const c=consumosDe(a,prev);c.sin.forEach(x=>sin.add(x.material));c.mal.forEach(x=>mal.set(x.material,x.p.unidad));c.out.forEach(x=>{T.set(x.codigo,{...x,cant:num(T.get(x.codigo)?.cant)+x.cant,n:(T.get(x.codigo)?.n||0)+1});const q=quien.get(x.codigo)||new Set();q.add(esTodo(a.trabajador)?2:1);quien.set(x.codigo,q)})});
  if(!T.size&&!sin.size&&!mal.size)return '';let h=`<h3>Descuento del inventario · ${esc(B)}</h3>`;
  T.forEach(x=>{const ya=sum((prev?.consumos||[]).filter(c=>c.codigo===x.codigo),c=>c.cant),hay=r4(stock(x.codigo,B)+ya),q=r4(hay-x.cant);
-  h+=`<p class="${q<0?'neg':''}"><b>${esc(x.producto)}</b>: hay ${nf(hay)}, se descuentan <b>${nf(x.cant)}</b>${x.n>1?` (suma de ${x.n} registros)`:''}, quedan <b>${nf(q)} ${esc(x.unidad)}</b>${q<0?'<br>El stock no alcanza. Puede guardar, pero falta registrar la compra o el conteo de bodega.':''}${quien.get(x.codigo).size>1?'<br>Este material está en las dos casillas y se descuenta en ambas. Si es el mismo material, déjelo solo en una.':''}</p>`});
+  h+=`<p class="${q<0?'neg':''}"><b>${esc(x.producto)}</b>: hay ${nf(hay)}, se descuentan <b>${nf(x.cant)}</b>${kgDe(x)}${x.n>1?` (suma de ${x.n} registros)`:''}, quedan <b>${nf(q)} ${esc(x.unidad)}</b>${q<0?'<br>El stock no alcanza. Puede guardar, pero falta registrar la compra o el conteo de bodega.':''}${quien.get(x.codigo).size>1?'<br>Este material está en las dos casillas y se descuenta en ambas. Si es el mismo material, déjelo solo en una.':''}</p>`});
  mal.forEach((u,m)=>h+=`<p class="neg"><b>${esc(m)}</b>: el inventario lo lleva en ${esc(u)}. Escriba la cantidad en ${esc(u)}.</p>`);
  sin.forEach(m=>h+=`<p class="neg"><b>${esc(m)}</b>: todavía no está en el inventario, no se descontará.</p>`);return h}
 function llenaMat(P,ws){const cm=$('[name=cantMat]'),ca=$('[name=cant]'),lb=cm.parentElement.firstChild;
