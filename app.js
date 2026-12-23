@@ -1084,7 +1084,7 @@ function vMatPlat(m,f){const k='matpl';TAB[k]=TAB[k]||'mat';const c=CAT(f);const
   if(grupos)h=h.replace('<thead><tr>','<thead><tr class="grp">'+grupos.map(([n,t,cl])=>`<th colspan="${n}" class="${cl||''}">${esc(t)}</th>`).join('')+'</tr><tr>');
   d.innerHTML=h;bindFiltro(out,key,re);bindTabla(d,click||(()=>{}),p=>{FIL[key].page=p;re()});cols=cs;rows=rs};
  if(T==='mat'){open=wc?costoForm(f,re):null;
-  reg('Matriz de costos de producción de plátano - Insuplat S.A','mpl',X(S.costos),[...nCol,{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'etapa',l:'Etapa del cultivo'},{k:'actPrincipal',l:'Actividad principal'},{k:'clasif',l:'Clasificación del costo'},{k:'tipo',l:'Tipo de costo'},{k:'detalle',l:'Detalle'},{k:'cant',l:'Cantidad',n:1,s:1},{k:'unidad',l:'Unidad'},{k:'valor',l:'Valor',n:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'responsable',l:'Responsable'},{k:'formaPago',l:'Forma de pago'},{k:'proveedor',l:'Proveedor'},{k:'comprobante',l:'Comprobante'}],
+  reg('Matriz de costos de producción de plátano - Insuplat S.A','mpl',X(S.costos),[...nCol,{k:'sub',l:'Finca'},{l:'Lote',v:loteCosto},{k:'etapa',l:'Etapa del cultivo'},{k:'actPrincipal',l:'Actividad principal'},{k:'clasif',l:'Clasificación del costo'},{k:'tipo',l:'Tipo de costo'},{k:'detalle',l:'Detalle'},{k:'cant',l:'Cantidad',n:1,s:1},{k:'unidad',l:'Unidad'},{k:'valor',l:'Valor',n:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'responsable',l:'Responsable'},{k:'formaPago',l:'Forma de pago'},{k:'proveedor',l:'Proveedor'},{k:'comprobante',l:'Comprobante'}],
    [...fFL,{k:'etapa',l:'Etapa',o:c.etapas},{k:'tipo',l:'Tipo de costo',o:c.tiposCosto}],['sub','lote','etapa','tipo'],open)}
  else if(T==='res'){const x=tablaDin(out,{key:'rcpl',re,rows:X(S.costos),titulo:'Resumen de costos plátano - Insuplat S.A',
    filtros:[...fMSF,{k:'sub',l:'Finca',o:opVal('sub')},{k:'lote',l:'Lote',o:opVal('lote')},{k:'tipo',l:'Tipo de costo',o:opVal('tipo')}],
@@ -1144,7 +1144,7 @@ function vCostos(m,f){if(f==='platano')return vMatPlat(m,f);const k='cost'+f;TAB
  const open=costoForm(f,re);
  const K=S.costos.filter(x=>x.finca===f);const out=document.createElement('div');m.append(out);let cols,rows;
  const fil=[{k:'lote',l:'Lote',o:c.lotes},{k:'etapa',l:'Etapa',o:c.etapas},{k:'tipo',l:'Tipo de costo',o:c.tiposCosto}];
- if(TAB[k]==='mat'){cols=[{k:'fecha',l:'Fecha',f:fdate},{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'lote',l:'Lote'},{k:'etapa',l:'Etapa'},{k:'actPrincipal',l:'Actividad principal'},{k:'tipo',l:'Tipo de costo'},{k:'detalle',l:'Detalle'},{k:'cant',l:'Cant.',n:1},{k:'unidad',l:'Unidad'},{k:'valor',l:'Valor',n:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'proveedor',l:'Proveedor'},{k:'formaPago',l:'Pago'}];
+ if(TAB[k]==='mat'){cols=[{k:'fecha',l:'Fecha',f:fdate},{l:'Sem',v:r=>isoWeek(r.fecha)},{l:'Lote',v:loteCosto},{k:'etapa',l:'Etapa'},{k:'actPrincipal',l:'Actividad principal'},{k:'tipo',l:'Tipo de costo'},{k:'detalle',l:'Detalle'},{k:'cant',l:'Cant.',n:1},{k:'unidad',l:'Unidad'},{k:'valor',l:'Valor',n:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'proveedor',l:'Proveedor'},{k:'formaPago',l:'Pago'}];
   const L=lista(out,{key:k,rows:K,cols,click:open,filtros:fil,campos:['lote','etapa','tipo']});L.bind(re);rows=L.R}
  else{out.innerHTML=filtroHTML(k,fil);const R=aplicaFiltro(K,k,['lote','etapa','tipo']);const d=document.createElement('div');out.append(d);bindFiltro(out,k,re);const tot=sum(R,x=>x.total);
   if(TAB[k]==='eta'){rows=pivot(R,x=>x.etapa+' › '+x.actPrincipal,{t:x=>x.total}).sort((a,b)=>a.k.localeCompare(b.k,'es',{numeric:true}));cols=[{k:'k',l:'Etapa › actividad principal'},{k:'n',l:'Registros',n:1,s:1},{k:'t',l:'Total',n:1,s:1,f:money},{l:'%',v:r=>tot?r.t/tot*100:0,n:1,f:v=>nf(v,1)+' %'}];
@@ -1232,8 +1232,25 @@ function vBodega(m,f){const k='bod'+f;TAB[k]=TAB[k]||'Ingreso';const re=()=>vBod
 
 /* ============ COMPRAS ============ */
 const compraTot=c=>{const s=sum(c.items||[],i=>i.q*i.pr);return {sub:s,iva:s*num(c.ivaPct)/100,tot:s*(1+num(c.ivaPct)/100)}};
+// «Todos los lotes»: el costo queda una sola vez como costo general (sin lote), igual que los demás costos generales; no se reparte ni se repite por lote.
+const TODOS_L='Todos los lotes';
+function costoDeCompra(f,o,i,compraId){const c=CAT(f),iv=1+num(o.ivaPct)/100,todos=o.lote===TODOS_L,lote=todos?'':o.lote||'';
+ const sub=c.subfincas.length===1?c.subfincas[0]:(S.lotes.find(l=>l.finca===f&&l.lote===lote)?.sub||'');
+ return {finca:f,fecha:o.fecha,sub,lote,todosLotes:todos,etapa:c.etapas.at(-1),actPrincipal:'7.1. Otros costos indirectos',clasif:o.tipoCosto?.startsWith('2')?'2. Costo Indirecto':'1. Costo Directo',tipo:o.tipoCosto,detalle:i.producto,cant:i.q,unidad:i.u,valor:r2(i.pr*iv),total:r2(i.q*i.pr*iv),responsable:'Luis Zambrano',formaPago:o.formaPago,proveedor:o.proveedor,comprobante:o.nDoc,compraId}}
+// Al corregir una compra se corrigen sus costos. Se respeta lo ajustado a mano en la matriz: etapa, actividad y responsable nunca se tocan;
+// lote y tipo solo si cambiaron en la compra; una fila borrada a mano no se vuelve a crear.
+async function corregirCostos(f,prev,o){const libres=S.costos.filter(x=>x.compraId===prev.id),antes=[...(prev.items||[])];
+ for(const i of o.items){const n=costoDeCompra(f,o,i,prev.id);let k=libres.findIndex(x=>x.detalle===i.producto&&num(x.cant)===i.q);if(k<0)k=libres.findIndex(x=>x.detalle===i.producto);
+  const h=antes.findIndex(x=>x.producto===i.producto);if(h>=0)antes.splice(h,1);
+  if(k<0){if(h<0)await DB.add('costos',n);continue}
+  const [x]=libres.splice(k,1),p={};['fecha','detalle','cant','unidad','valor','total','formaPago','proveedor','comprobante'].forEach(c=>p[c]=n[c]);
+  if((prev.lote||'')!==(o.lote||''))Object.assign(p,{lote:n.lote,sub:n.sub,todosLotes:n.todosLotes});
+  if(prev.tipoCosto!==o.tipoCosto)Object.assign(p,{tipo:n.tipo,clasif:n.clasif});
+  await DB.upd('costos',x.id,p)}
+ for(const x of libres)await DB.del('costos',x.id)}
+const loteCosto=r=>r.lote||(r.todosLotes?TODOS_L:'');
 function formCompra(f,id,re){const c=CAT(f),r=id?S.compras.find(x=>x.id===id):{fecha:today(),ivaPct:15,estadoPago:'Pendiente',tipoDoc:'Factura',formaPago:'Transferencia',items:[{}],aBodega:true,aCosto:true,bodega:FINCAS[f].bodega,tipoCosto:'1.2. Insumos agrícolas'};const w=can('compras',f,true);
- const ds=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'proveedor',l:'Proveedor',t:'dl',o:uniq([...c.proveedores,...S.compras.map(x=>x.proveedor)]),w:'w2',req:1},{k:'ruc',l:'RUC / cédula'},{k:'tipoDoc',l:'Documento',t:'sel',o:c.documentos},{k:'nDoc',l:'N° documento'},{k:'formaPago',l:'Forma de pago',t:'sel',o:c.formasPago},{k:'estadoPago',l:'Estado de pago',t:'sel',o:['Pendiente','Pagado'],blank:false},{k:'fechaPago',l:'Fecha de pago',t:'date'},{k:'ivaPct',l:'IVA %',t:'num'},{k:'lote',l:'Lote (para costos)',t:'sel',o:c.lotes},{k:'tipoCosto',l:'Tipo de costo',t:'sel',o:c.tiposCosto},{k:'obs',l:'Observaciones',w:'wf'}];
+ const ds=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'proveedor',l:'Proveedor',t:'dl',o:uniq([...c.proveedores,...S.compras.map(x=>x.proveedor)]),w:'w2',req:1},{k:'ruc',l:'RUC / cédula'},{k:'tipoDoc',l:'Documento',t:'sel',o:c.documentos},{k:'nDoc',l:'N° documento'},{k:'formaPago',l:'Forma de pago',t:'sel',o:c.formasPago},{k:'estadoPago',l:'Estado de pago',t:'sel',o:['Pendiente','Pagado'],blank:false},{k:'fechaPago',l:'Fecha de pago',t:'date'},{k:'ivaPct',l:'IVA %',t:'num'},{k:'lote',l:'Lote (para costos)',t:'sel',o:[TODOS_L,...c.lotes]},{k:'tipoCosto',l:'Tipo de costo',t:'sel',o:c.tiposCosto},{k:'obs',l:'Observaciones',w:'wf'}];
  const ingr=id?!!r.ingresado:true;
  const opc=`<div class="row" style="margin-top:12px"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="aB" style="width:auto;min-height:0" ${ingr?'checked':''}> Ingresar al inventario en</label><select id="bB" aria-label="Bodega" style="width:auto">${opts(CAT('general').bodegas,r.bodega)}</select>${id?(r.costeado?'<span class="small mute">✓ Registrado en matriz de costos</span>':''):'<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="aC" style="width:auto;min-height:0" checked> Registrar en matriz de costos</label>'}</div><p class="small mute" id="nvo" style="margin:8px 0 0"></p>`;
  const B=[];if(id&&w)B.push({l:'Eliminar',c:'del',f:()=>{confirmar('¿Eliminar esta compra? Los ingresos a bodega y costos que generó también se eliminan.',async()=>{for(const x of S.costos.filter(x=>x.compraId===id))await DB.del('costos',x.id);await DB.del('compras',id);await traerStock();toast('Compra eliminada');re()});return false}});
@@ -1243,9 +1260,9 @@ function formCompra(f,id,re){const c=CAT(f),r=id?S.compras.find(x=>x.id===id):{f
   if(aB&&o.items.some(i=>!i.codigo&&!i.u)){toast('Escriba la unidad del producto nuevo');return false}
   o.items.forEach(i=>{if(!i.codigo)i.categoria=/^(cinta|funda|corbat|protector)/i.test(i.producto)?'Materiales':cat});
   Object.assign(o,{bodega:bod,ingresado:aB,stockAuto:true}); // el ingreso a bodega lo genera el sistema junto con la compra
-  if(id){await DB.upd('compras',id,o);await traerStock('compras','productos');toast(aB?'Compra e inventario actualizados':'Compra actualizada');re();return}
+  if(id){if(r.costeado)await corregirCostos(f,{...r},o);await DB.upd('compras',id,o);await traerStock('compras','productos');toast(aB?'Compra e inventario actualizados':'Compra actualizada');re();return}
   const aC=$('#aC').checked;const cp=await DB.add('compras',{...o,finca:f,costeado:aC});
-  if(aC){const iv=1+num(o.ivaPct)/100;await DB.addMany('costos',o.items.map(i=>({finca:f,fecha:o.fecha,sub:c.subfincas[0],lote:o.lote,etapa:c.etapas.at(-1),actPrincipal:'7.1. Otros costos indirectos',clasif:o.tipoCosto?.startsWith('2')?'2. Costo Indirecto':'1. Costo Directo',tipo:o.tipoCosto,detalle:i.producto,cant:i.q,unidad:i.u,valor:r2(i.pr*iv),total:r2(i.q*i.pr*iv),responsable:'Luis Zambrano',formaPago:o.formaPago,proveedor:o.proveedor,comprobante:o.nDoc,compraId:cp.id})))}
+  if(aC)await DB.addMany('costos',o.items.map(i=>costoDeCompra(f,o,i,cp.id)));
   await traerStock('compras','productos');toast(aB?'Compra guardada e ingresada a '+bod:'Compra guardada');re()}});
  modal(id?'Compra · '+r.proveedor:'Nueva compra · '+FINCAS[f].n,`<div class="fgrid">${ds.map(d=>F(d,r[d.k])).join('')}</div><h3 style="margin-top:16px">Detalle</h3>${itemsHTML(r.items||[{}],true,uniq([...c.materiales,...CAT('platano').cintas.map(x=>'Cinta '+x.toLowerCase())]).filter(m=>!sinMaterial(m)&&!prodPorNombre(m)))}<p style="text-align:right;margin:10px 0 0" id="ctot"></p>${opc}${!id?'<p class="small mute">La etapa del costo queda en «Otros»; puede ajustarla luego en la matriz de costos.</p>':''}`,B);
  const up=()=>{const o={ivaPct:num($('#f_ivaPct').value),items:leerItems()};$$('#its tbody tr').forEach(tr=>{const q=num(tr.querySelector('[data-i=q]').value),p=num(tr.querySelector('[data-i=pr]').value);tr.querySelector('[data-i=st]').textContent=money(q*p)});const nv=o.items.filter(i=>!i.codigo);$('#nvo').textContent=$('#aB').checked&&nv.length?'Producto nuevo: '+nv.map(i=>i.producto).join(', ')+'. Se creará en el inventario con su código. Use el mismo nombre en «Material usado» de las actividades.':'';const t=compraTot(o);$('#ctot').innerHTML=`Subtotal ${money(t.sub)} · IVA ${money(t.iva)} · <b>Total ${money(t.tot)}</b>`};
