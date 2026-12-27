@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Insuplat · Sistema agrícola</title>
 <meta name="claude:search" content="Aplicación de gestión agrícola con dos módulos, palma y plátano: control de actividades diarias, producción y ventas, matriz de costos, compras, inventario y bodega. Ingreso por cédula y clave con usuarios por rol y un panel para revisar lo que registran los responsables de campo. Similar a un ERP agrícola o sistema de finca.">
-<meta name="theme-color" content="#0f2d1a">
+<meta name="theme-color" content="#006a39">
+<script>addEventListener("beforeinstallprompt",e=>{e.preventDefault();window.INSTALAR=e;dispatchEvent(new Event("instalable"))})</script>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="favicon.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png?v=2">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Insuplat">
@@ -400,6 +401,13 @@ dialog table{font-size:12.5px}dialog th{font-size:10.5px}
 .lab{margin-top:14px;border:1px solid var(--acc);border-radius:12px;padding:12px 14px;background:var(--soft)}.lab h3{margin:0 0 6px;font-size:15px}.lab .labf{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--ink);font-size:13.5px}.lab .labf input{width:auto;min-height:0;margin:0}#labi p{margin:8px 0 0;font-size:13.5px}#labm{margin-top:10px}
 @media(max-width:600px){.cp-esc span:nth-child(3){display:none}.cp-chk>div{grid-template-columns:minmax(0,1fr) auto}.cp-chk>div>:nth-child(3){grid-column:1/-1}.cp-l{margin-left:0}}
 #main button.alr b{color:var(--ink)}.cp-gr{display:grid;gap:5px;margin-top:12px;border-top:1px solid var(--line);padding-top:8px}.cp-gr>div{display:grid;grid-template-columns:minmax(0,1.7fr) 74px 74px minmax(60px,1fr);gap:10px;font-size:12.5px;align-items:center}.cp-gr>div>:nth-child(2),.cp-gr>div>:nth-child(3){text-align:right}.cp-gr>.small{font-size:11.5px}.cp-gr .regla{margin:0}.cp-rec th,.cp-rec td{padding:7px 8px;font-size:12.5px}
+/* instalar la app y aviso de versión nueva */
+#login form button.inst{font:600 14px/1.2 Archivo,system-ui,sans-serif;min-height:44px;border-radius:10px;background:transparent;color:light-dark(#006a39,#7fd3a3);border:1.5px solid currentColor;box-shadow:none}#login form button.inst:hover{background:light-dark(#006a3912,#5fc48c1f)}
+#side .me .insta{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:32px;font-size:13px;background:#ffffff1f;color:#fff}#side .me .insta:hover{background:#ffffff33}#side .me .insta .ico{width:16px;height:16px}#side.min .me .insta{width:30px;min-height:30px;padding:0;border-radius:50%}
+@media(max-width:900px){#side .me .insta{min-height:44px}}
+.pasos{padding-left:22px;margin:0 0 12px;display:grid;gap:10px}.pasos svg{width:20px;height:20px;vertical-align:-4px}
+#nueva{position:fixed;z-index:40;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 24px);padding:10px 12px 10px 16px;border-radius:12px;background:#0f2d1a;color:#fff;font-size:14px;box-shadow:0 10px 30px -8px #000a;border:1px solid #ffffff33}#nueva button{min-height:44px;background:#f2b91d;color:#1b2a10;font-weight:700}
+@media print{#nueva{display:none}}
 </style>
 <script>try{if(localStorage.getItem('insuplat_sesion'))document.documentElement.classList.add('ses')}catch(e){}</script>
 </head>
@@ -419,7 +427,8 @@ dialog table{font-size:12.5px}dialog th{font-size:10.5px}
     <p id="lerr" class="small" role="alert"></p>
     <p id="lpen" class="note small" hidden></p>
     <button class="pri" type="submit" id="lbtn">Ingresar</button>
-    <p class="ver">Versión 1.01</p>
+    <button type="button" class="inst" data-inst hidden>Instalar la app en este equipo</button>
+    <p class="ver">Versión 1.02</p>
     <details class="small mute" id="demoinfo"><summary>Versión de prueba: usuarios iniciales</summary><div id="demousers"></div></details>
   </form>
 </div>
@@ -429,11 +438,12 @@ dialog table{font-size:12.5px}dialog th{font-size:10.5px}
 </div>
 <div id="mtip" aria-hidden="true"></div>
 <dialog id="dlg"></dialog>
+<div id="nueva" role="status" hidden><span>Hay una versión nueva de Insuplat.</span><button type="button" class="sm">Actualizar</button></div>
 <div id="toast"></div>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=t&&t.tHead?t.tHead.rows[0].cells[i]?.textContent||'':''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="config.js?v=4"></script>
 <script src="navidad.js?v=4"></script>
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))</script>
 </body>
 </html>
