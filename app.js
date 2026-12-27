@@ -349,10 +349,10 @@ function pintaMenu(sd,rs){
  sd.innerHTML=`<div class="mz"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V11"/><path d="M12 13c-5 0-8-3-8-8 5 0 8 3 8 8zM12 11c0-4 3-7 8-7 0 5-3 7-8 7z"/></svg></span><span class="tx">Insuplat<small>Sistema agrícola 2026</small></span></div>
  <label class="busca" data-t="Buscar en el menú">${icm('lupa')}<input id="mq" type="search" placeholder="Buscar…" aria-label="Buscar en el menú" autocomplete="off"><kbd>Ctrl K</kbd></label>
  <div class="nvw"><div class="nv"><i class="ind" hidden></i>${h}<p class="nada" hidden>No hay opciones con ese nombre.</p></div><div class="mbar"><button type="button" class="mas ab" tabindex="-1" aria-label="Ver más opciones">${icm('abajo')}<span class="tx">Más opciones</span></button><button type="button" class="mas ar" tabindex="-1" aria-label="Subir en el menú">${icm('abajo')}</button></div></div>
- <div class="me"><span class="avatar" data-t="${esc(ME.nombre)}">${esc(ME.nombre.split(' ').slice(0,2).map(x=>x[0]).join(''))}</span><div class="tx quien"><b>${esc(ME.nombre)}</b><span>${esc(ROLES[ME.rol])}</span></div><div class="acc"><button type="button" id="bclave" data-t="Cambiar clave" aria-label="Cambiar clave">${icm('clave')}<span class="tx">Cambiar clave</span></button><button type="button" id="bsalir" data-t="Salir" aria-label="Salir">${icm('salir')}<span class="tx">Salir</span></button></div>${CFG.modo!=='supabase'?'<p class="small tx">Versión de prueba: los datos se guardan solo en este navegador.</p>':''}</div></div>
+ <div class="me"><span class="avatar" data-t="${esc(ME.nombre)}">${esc(ME.nombre.split(' ').slice(0,2).map(x=>x[0]).join(''))}</span><div class="tx quien"><b>${esc(ME.nombre)}</b><span>${esc(ROLES[ME.rol])}</span></div><div class="acc"><button type="button" id="bclave" data-t="Cambiar clave" aria-label="Cambiar clave">${icm('clave')}<span class="tx">Cambiar clave</span></button><button type="button" id="bsalir" data-t="Salir" aria-label="Salir">${icm('salir')}<span class="tx">Salir</span></button></div><button type="button" class="insta" data-inst data-t="Instalar la app" aria-label="Instalar la app" hidden>${icm('exp')}<span class="tx">Instalar la app</span></button>${CFG.modo!=='supabase'?'<p class="small tx">Versión de prueba: los datos se guardan solo en este navegador.</p>':''}</div></div>
  <div class="fr" aria-hidden="true"><div class="fr-b"></div><span class="fr-n"></span></div>
  <button type="button" id="mcol">${icm('izq')}</button>`;
- $('#bsalir').onclick=salir;$('#bclave').onclick=()=>cambiarClave(false);
+ $('#bsalir').onclick=salir;botonInstalar();$('#bclave').onclick=()=>cambiarClave(false);
  if(rs.some(x=>x[2])&&!rs.some(x=>x[2]===MENU.abierta)&&MENU.abierta)MENU.abierta=rs.find(x=>x[2])[2];abreFinca(MENU.abierta,true,true);
  sd.querySelectorAll('.gf').forEach(x=>{  x.querySelector('.grp').onclick=()=>{abreFinca(x.dataset.f,x.classList.contains('cer'));ubicaActivo()}});
  $('#mcol').onclick=()=>contraer(!MENU.min);contraer(MENU.min,true);
@@ -1879,7 +1879,30 @@ function panPresidenta(out,re){const M=mesesConDatos();const mes=PNL.pMes&&M.inc
  out.querySelectorAll('[data-meta]').forEach(i=>i.onchange=()=>{try{localStorage.setItem('insuplat_meta_'+i.dataset.meta+'_'+yr,String(Math.max(0,num(i.value))))}catch(_){}re()});bindTips(out)}
 
 
+/* ============ instalar la app ============
+   Android y computadora (Chrome, Edge): el navegador avisa con beforeinstallprompt (se captura en index.html) y el botón abre su ventana.
+   iPhone y iPad no tienen esa ventana: se muestran los pasos. Dentro de la app instalada no aparece ningún botón. */
+const INSTALADA=()=>['standalone','minimal-ui','window-controls-overlay'].some(m=>matchMedia(`(display-mode:${m})`).matches)||navigator.standalone===true;
+const EQUIPO=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)?'ios':/Android/.test(navigator.userAgent)?'android':'pc';
+function botonInstalar(){const ver=!INSTALADA()&&(!!window.INSTALAR||EQUIPO!=='pc');document.querySelectorAll('[data-inst]').forEach(b=>{b.hidden=!ver;b.onclick=instalar})}
+async function instalar(){const ev=window.INSTALAR;
+ if(ev){window.INSTALAR=null;try{await ev.prompt();await ev.userChoice}catch(e){console.error(e)}botonInstalar();return}
+ if(EQUIPO==='ios'){const n=COLA.todo().length;const comp='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>';
+  // En iPhone la app instalada guarda sus datos aparte de Safari: lo pendiente se quedaría en Safari.
+  modal('Instalar en iPhone o iPad',(n?`<p class="perr"><b>Primero envíe lo pendiente.</b> Aquí hay ${plural(n,'registro','registros')} sin enviar. La app instalada no los verá: ingrese aquí con internet y espere a que se envíen antes de instalar.</p>`:'')+`<ol class="pasos"><li>Abra esta página en Safari y toque <b>Compartir</b> ${comp}. Si no lo ve, toque primero los tres puntos <b>···</b>.</li><li>Baje en la lista y toque <b>Agregar a Inicio</b>. Si no aparece, toque antes <b>Ver más</b>.</li><li>Si sale la opción <b>Abrir como app web</b>, déjela encendida.</li><li>Toque <b>Agregar</b>. Abra Insuplat desde su ícono e ingrese una vez con internet.</li></ol>`);return}
+ modal('Instalar en Android','<ol class="pasos"><li>Abra esta página en <b>Chrome</b> y toque los tres puntos <b>⋮</b> de arriba.</li><li>Toque <b>Agregar a la pantalla principal</b> o <b>Instalar app</b>.</li><li>Confirme con <b>Instalar</b>.</li></ol><p class="mute small">Si ya la instaló, ábrala desde el ícono de Insuplat en su teléfono.</p>')}
+addEventListener('instalable',botonInstalar);addEventListener('appinstalled',()=>{window.INSTALAR=null;document.querySelectorAll('[data-inst]').forEach(b=>b.hidden=true);toast('Insuplat quedó instalada. Ábrala desde su ícono')});
+// Pide al equipo no borrar los registros pendientes por falta de espacio (solo en la app instalada: en ella no molesta con preguntas).
+if(INSTALADA())navigator.storage?.persist?.().catch(()=>{});
+// La app instalada puede quedar abierta días sin recargarse: al volver a ella, compara su versión con la publicada.
+const verDe=t=>(/Versión (\d[\d.]*)/.exec(t)||[])[1];let VISTO=Date.now();
+async function buscaVersion(){if(document.hidden||navigator.onLine===false||Date.now()-VISTO<600000)return;VISTO=Date.now();
+ try{const r=await fetch('index.html',{cache:'no-cache'});if(!r.ok)return;const v=verDe(await r.text());if(v&&v!==verDe($('#login .ver').textContent))$('#nueva').hidden=false}catch(e){}}
+document.addEventListener('visibilitychange',buscaVersion);setInterval(buscaVersion,900000);
+$('#nueva button').onclick=()=>{if($('#dlg').open){toast('Primero guarde o cierre la ventana abierta');return}location.reload()};
+
 /* ============ arranque ============ */
+botonInstalar();
 (async()=>{
  $('#lf').onsubmit=entrar;$('#lver').onclick=()=>verClave($('#lp').type==='password');
  if(CFG.modo!=='supabase'){await sembrar();$('#demousers').innerHTML=`<p>Cédulas provisionales (la asistente las cambia por las reales en «Usuarios»). Clave temporal: <b>${CLAVE0}</b></p><ul style="padding-left:18px;margin:0">${USU0.map((u,i)=>`<li>${'000000000'+(i+1)} · ${esc(u[0])} (${esc(u[1])})</li>`).join('')}</ul>`}else $('#demoinfo').hidden=true;
