@@ -624,7 +624,8 @@ const cintaDe=r=>cintasDe(r)[0]?.material||'';
 const racimosDe=r=>sum(cintasDe(r),x=>x.cantMat)||num(r.cant);
 const colsEnfunde=[{l:'Cajas/racimos',n:1,s:1,v:r=>esEnfunde(r)?racimosDe(r)/2:'',f:(v,r)=>r&&!esEnfunde(r)?'':nf(v)},
  {l:'Semana/racimos (cosecha)',v:r=>esEnfunde(r)?fdate(fCosecha(r))+' · Sem '+isoWeek(fCosecha(r))+(cintaDe(r)?' · '+cintaDe(r):''):'',h:r=>esEnfunde(r)?`${fdate(fCosecha(r))}<div class="small mute">Sem ${isoWeek(fCosecha(r))} · ${nf(racimosDe(r),0)} racimos${cintaDe(r)?' · '+esc(cintaDe(r)):''}</div>`:''}];
-function colsAct(conFinca,finca){return [{k:'fecha',l:'Fecha',f:fdate},...(conFinca?[{k:'finca',l:'Finca',f:v=>FINCAS[v]?.n}]:[]),{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'lote',l:'Lote'},{k:'trabajador',l:'Trabajador'},{k:'actividad',l:'Actividad'},{k:'jornal',l:'Jornal',n:1,s:1},{k:'precio',l:'Precio',n:1,f:money},{k:'bono',l:'Bono',n:1,s:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'cant',l:'Cant.',n:1},{k:'rend',l:'Rendimiento'},{l:'Material',v:r=>matsDe(r).map(x=>(num(x.cantMat)?nf(x.cantMat)+' ':'')+(x.medida&&x.medida!=='Ninguno'?x.medida+' ':'')+x.material).join(' + ')},{k:'obs',l:'Observaciones'},{l:'Estado',h:r=>(COLA.de(r.id)?'<span class="st s-Local">Sin enviar</span> ':'')+estado(r.estado)+(r.nota?`<div class="small mute">${esc(r.nota)}</div>`:'')},{k:'creadoPor',l:'Registró'},...(finca!=='palma'?colsEnfunde:[])]}
+const matTxt=r=>matsDe(r).map(x=>(num(x.cantMat)?nf(x.cantMat)+' ':'')+(x.medida&&x.medida!=='Ninguno'?x.medida+' ':'')+x.material).join(' + ');
+function colsAct(conFinca,finca){return [{k:'fecha',l:'Fecha',f:fdate},...(conFinca?[{k:'finca',l:'Finca',f:v=>FINCAS[v]?.n}]:[]),{l:'Sem',v:r=>isoWeek(r.fecha)},{k:'lote',l:'Lote'},{k:'trabajador',l:'Trabajador'},{k:'actividad',l:'Actividad'},{k:'jornal',l:'Jornal',n:1,s:1},{k:'precio',l:'Precio',n:1,f:money},{k:'bono',l:'Bono',n:1,s:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'cant',l:'Cant.',n:1},{k:'rend',l:'Rendimiento'},{l:'Material',v:matTxt},{k:'obs',l:'Observaciones'},{l:'Estado',h:r=>(COLA.de(r.id)?'<span class="st s-Local">Sin enviar</span> ':'')+estado(r.estado)+(r.nota?`<div class="small mute">${esc(r.nota)}</div>`:'')},{k:'creadoPor',l:'Registró'},...(finca!=='palma'?colsEnfunde:[])]}
 function formAct(f,id,re,pre){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.materiales,...prods().filter(p=>p.estado!=='Inactivo'&&['Insumos','Materiales'].includes(p.categoria)&&p.descripcion&&!c0.materiales.some(m=>prodPorNombre(m)?.codigo===p.codigo)).map(p=>p.descripcion)]);const ids={};const c=CAT(f),r=id?S.actividades.find(a=>a.id===id):{fecha:today(),sub:c.subfincas[0],jornal:1,bono:0,rend:'Ninguno',medida:'Ninguno',material:'',cantMat:0,cant:0,...(pre||{})};
  const mio=!id||r.creadoPor===ME.nombre;const puede=can('act',f,true)&&(esAsis()||ME.rol==='admin_platano'||(mio&&r.estado!=='Revisado'));
  const defs=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'sub',l:'Finca / sector',t:'sel',o:c.subfincas,blank:false},{k:'lote',l:'Lote',t:'sel',o:c.lotes},{k:'actividad',l:'Actividad',t:'dl',o:c.actividades,w:'w2'},
@@ -770,21 +771,48 @@ function vRevision(m){const k='rev';FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',estad
 /* ============ PAGOS ACTIVIDADES PALMA ============ */
 // Igual que la hoja «ACTIVIDADES» del Excel (tablas dinámicas sobre GOLONDRINAS): sale de Control de actividades
 // diarias de Palma, sin las filas «Todo el personal». Suma de jornal, promedio de precio, suma de bono y de total.
+/* --- Reporte General: como el «Registro semanal» del Excel --- */
+// Una tabla por semana: trabajadores en filas, lunes a domingo en columnas y, en cada casilla, actividad, lote, detalle e insumos.
+// Días laborados = fechas distintas con algún registro a su nombre: dos actividades el mismo día cuentan un solo día.
+// Las filas «Todo el personal» van al final, porque ahí se anotan insumos y cosecha de la cuadrilla, y no suman días.
+const RG_COL=[[/deshoje/,'vd'],[/deshije/,'nj'],[/apuntal|cujes/,'am'],[/enfund|corbat/,'yl'],[/fertiliz/,'ow'],[/maleza \(fumig|fumig|insectos|sigatoka/,'az'],[/maleza|chapea|limpieza de terreno/,'gr'],[/poliniz/,'rs'],[/cosecha|corte|embarque/,'vc'],[/poda|deschante/,'tl']];
+const rgCol=a=>(RG_COL.find(([x])=>x.test(normM(a)))||[,'ot'])[1];
+const rgDet=r=>[num(r.cant)?nf(r.cant)+(r.rend&&r.rend!=='Ninguno'?' '+r.rend:''):'',matTxt(r)?'Insumos: '+matTxt(r):'',r.obs&&normM(r.obs)!=='s/n'?r.obs:''].filter(Boolean);
+const rgTit=r=>r.actividad+' · '+loteTxt(r.lote);
+const diasLab=L=>new Set(L.map(r=>r.fecha)).size;
+const jornadasDe=L=>new Set(L.filter(r=>!esTodo(r.trabajador)).map(r=>r.fecha+'|'+r.trabajador)).size;
+function rgDatos(R){
+ const orden=(a,b)=>esTodo(a)-esTodo(b)||a.localeCompare(b,'es',{numeric:true});
+ const nombres=L=>uniq(L.map(r=>r.trabajador)).sort(orden),propios=L=>nombres(L).filter(t=>!esTodo(t));
+ const sems=uniq(R.map(r=>lunes(r.fecha))).sort().map(l=>{const L=R.filter(r=>lunes(r.fecha)===l),d0=pd(l);
+  const dias=[...Array(7)].map((_,i)=>{const d=new Date(d0);d.setDate(d.getDate()+i);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())});
+  return {l,L,dias,tit:`Semana ${isoWeek(l)} (${rangoSem(l)})`,filas:nombres(L).map(t=>{const X=L.filter(r=>r.trabajador===t);return {t,todo:esTodo(t),dias:diasLab(X),c:dias.map(f=>X.filter(r=>r.fecha===f))}}),
+   porDia:dias.map(f=>propios(L.filter(r=>r.fecha===f)).length),jor:jornadasDe(L)}});
+ return {sems,res:propios(R).map(t=>{const X=R.filter(r=>r.trabajador===t);return {t,s:sems.map(s=>diasLab(X.filter(r=>lunes(r.fecha)===s.l))),n:diasLab(X)}}),tot:jornadasDe(R)}}
+const rgDia=f=>{const d=diaDe(f);return d[0].toUpperCase()+d.slice(1)};
+function rgHTML(R){if(!R.length)return '<div class="empty card">Sin registros para los filtros elegidos.</div>';const D=rgDatos(R);
+ const res=D.sems.length>1&&D.res.length?`<h3>Días laborados por trabajador</h3><div class="tw"><table><thead><tr><th>Trabajador</th>${D.sems.map(s=>`<th class="n">Semana ${isoWeek(s.l)}</th>`).join('')}<th class="n">Total de días</th></tr></thead><tbody>${D.res.map(x=>`<tr><td>${esc(x.t)}</td>${x.s.map(n=>`<td class="n">${n||'–'}</td>`).join('')}<td class="n"><b>${x.n}</b></td></tr>`).join('')}</tbody><tfoot><tr><td>Total de jornadas</td>${D.sems.map(s=>`<td class="n">${s.jor}</td>`).join('')}<td class="n">${D.tot}</td></tr></tfoot></table></div>`:'';
+ const cel=L=>L.length?`<td>${L.map(r=>`<div class="rg-a rg-${rgCol(r.actividad)}"><b>${esc(rgTit(r))}</b>${rgDet(r).map(x=>`<span>${esc(x)}</span>`).join('')}</div>`).join('')}</td>`:'<td class="rg-0"></td>';
+ return res+D.sems.map(s=>`<h3 style="margin-top:18px">${esc(s.tit)}</h3><div class="tw rg"><table><thead><tr><th>Trabajador</th>${s.dias.map(f=>`<th>${rgDia(f)}<br>${fdate(f)}</th>`).join('')}<th class="n">Días laborados</th></tr></thead><tbody>${s.filas.map(x=>`<tr><th scope="row">${esc(x.t)}</th>${x.c.map(cel).join('')}<td class="n rg-n">${x.todo?'':x.dias}</td></tr>`).join('')}</tbody><tfoot><tr><td>Trabajadores por día</td>${s.porDia.map(n=>`<td>${n||'–'}</td>`).join('')}<td class="n">${s.jor}</td></tr></tfoot></table></div>`).join('')}
+// Tablas ya listas para el PDF y para Exportar (cada semana tiene sus propias fechas en el encabezado).
+function rgTablas(R){const D=rgDatos(R),cel=L=>L.map(r=>[rgTit(r).toUpperCase(),...rgDet(r)].join('\n')).join('\n\n');
+ const res=D.sems.length>1&&D.res.length?[{titulo:'Días laborados por trabajador',head:['Trabajador',...D.sems.map(s=>'Semana '+isoWeek(s.l)),'Total de días'],n:[false,...D.sems.map(()=>true),true],body:D.res.map(x=>[x.t,...x.s.map(n=>String(n||'-')),String(x.n)]),foot:['Total de jornadas',...D.sems.map(s=>String(s.jor)),String(D.tot)]}]:[];
+ return [...res,...D.sems.map(s=>({titulo:s.tit,head:['Trabajador',...s.dias.map(f=>rgDia(f)+'\n'+fdate(f)),'Días laborados'],n:[...Array(8).fill(false),true],body:s.filas.map(x=>[x.t,...x.c.map(cel),x.todo?'':String(x.dias)]),foot:['Trabajadores por día',...s.porDia.map(n=>String(n||'-')),String(s.jor)]}))]}
 const isoAnio=s=>{const d=pd(s);if(!d)return 0;const t=new Date(d);t.setDate(t.getDate()+3-((t.getDay()+6)%7));return t.getFullYear()};
 function vPagos(m,f){const k='pagos';const re=()=>vPagos(m,f);
- const T=S.actividades.filter(a=>a.finca==='palma'&&a.fecha&&!esTodo(a.trabajador)).map(a=>{const w=isoWeek(a.fecha);return {...a,sem:String(w),sk:isoAnio(a.fecha)*100+w,mes:mesDe(a.fecha),dia:diaDe(a.fecha),loteT:a.lote?String(a.lote):'(sin lote)'}});
+ const T0=S.actividades.filter(a=>a.finca==='palma'&&a.fecha).map(a=>{const w=isoWeek(a.fecha);return {...a,sem:String(w),sk:isoAnio(a.fecha)*100+w,mes:mesDe(a.fecha),dia:diaDe(a.fecha),loteT:a.lote?String(a.lote):'(sin lote)'}});const T=T0.filter(a=>!esTodo(a.trabajador));
  const SK=[...new Map(T.map(r=>[r.sk,r.sem])).entries()].sort((a,b)=>a[0]-b[0]);
- const F_=FIL[k]||(FIL[k]={desde:'',hasta:'',q:'',vista:'trab'});
+ const F_=FIL[k]||(FIL[k]={desde:'',hasta:'',q:'',vista:'trab'}),gen=F_.vista==='gen';
  if(F_.sd===undefined){F_.sd=String(SK.length>1?SK[SK.length-2][0]:SK[0]?.[0]||'');F_.sh=String(SK[SK.length-1]?.[0]||'')}
  const optSem=v=>`<option value="">Todas</option>`+SK.map(([x,w])=>`<option value="${x}"${String(x)===v?' selected':''}>${w}${String(x).slice(0,4)!==String(SK[SK.length-1][0]).slice(0,4)?' ('+String(x).slice(0,4)+')':''}</option>`).join('');
  m.innerHTML=cab(f,'pagos',`<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+
-  `<p class="mute" style="margin-top:-6px">Resumen de pagos de las actividades registradas en Control de actividades diarias de Palma (no incluye las filas «Todo el personal»). Elija las semanas a pagar.</p>`+
+  `<p class="mute" style="margin-top:-6px">${gen?'Qué hizo cada trabajador, día por día: actividad, lote e insumos, con sus días laborados. Sale solo de Control de actividades diarias de Palma. Las filas «Todo el personal» se muestran al final y no suman días.':'Resumen de pagos de las actividades registradas en Control de actividades diarias de Palma (no incluye las filas «Todo el personal»). Elija las semanas a pagar.'}</p>`+
   `<div class="filters noprint"><label>Semana desde<select data-f="sd">${optSem(F_.sd)}</select></label><label>Semana hasta<select data-f="sh">${optSem(F_.sh)}</select></label>`+
   [{k:'mes',l:'Mes',o:mesesDe(T)},{k:'fecha',l:'Fecha',o:uniq(T.map(r=>r.fecha)).sort().reverse()},{k:'trabajador',l:'Trabajador',o:uniq(T.map(r=>r.trabajador)).sort()},{k:'loteT',l:'Lote',o:uniq(T.map(r=>r.loteT)).sort((a,b)=>a.localeCompare(b,'es',{numeric:true}))},{k:'actividad',l:'Actividad',o:uniq(T.map(r=>r.actividad)).sort()}]
    .map(e=>`<label>${esc(e.l)}<select data-f="${e.k}"><option value="">Todos</option>${opts(e.o,F_[e.k])}</select></label>`).join('')+`</div>`+
-  tabs([['trab','Por semana y trabajador'],['lote','Por semana y lote'],['dia','Por semana, día y actividad']],F_.vista)+'<div id="kp"></div><div id="out"></div>';
+  tabs([['trab','Por semana y trabajador'],['lote','Por semana y lote'],['dia','Por semana, día y actividad'],['gen','Reporte General']],F_.vista)+'<div id="kp"></div><div id="out"></div>';
  m.querySelectorAll('[data-f="fecha"] option').forEach(o=>{if(o.value)o.textContent=fdate(o.value)});
- const R=T.filter(r=>(!F_.sd||r.sk>=+F_.sd)&&(!F_.sh||r.sk<=+F_.sh)&&['mes','fecha','trabajador','loteT','actividad'].every(c=>!F_[c]||String(r[c])===F_[c]));
+ const pasa=r=>(!F_.sd||r.sk>=+F_.sd)&&(!F_.sh||r.sk<=+F_.sh)&&['mes','fecha','trabajador','loteT','actividad'].every(c=>!F_[c]||String(r[c])===F_[c]);const R=T.filter(pasa);
  const V=L=>({jornal:sum(L,r=>r.jornal),precio:L.length?sum(L,r=>r.precio)/L.length:0,bono:sum(L,r=>r.bono),total:sum(L,r=>r.total)});
  const ord=(a,b)=>String(a).localeCompare(String(b),'es',{numeric:true});
  const grupo=(rows,keys,lv,out)=>{const g=new Map();rows.forEach(r=>{const x=keys[0](r);if(!g.has(x))g.set(x,[]);g.get(x).push(r)});
@@ -792,6 +820,13 @@ function vPagos(m,f){const k='pagos';const re=()=>vPagos(m,f);
  const kS=r=>r.sk;kS.ord=(a,b)=>a-b;kS.lbl=(x,L)=>'Semana '+L[0].sem;
  const kD=r=>r.fecha;kD.lbl=(x,L)=>L[0].dia+' '+fdate(x);
  const keys={trab:[kS,r=>r.trabajador],lote:[kS,r=>r.sub||'Finca Palma',r=>r.loteT],dia:[kS,kD,r=>r.actividad]}[F_.vista]||[kS,r=>r.trabajador];
+ m.querySelectorAll('.filters [data-f]').forEach(e=>e.onchange=()=>{F_[e.dataset.f]=e.value;re()});
+ bindTabs(m,v=>{F_.vista=v;re()});
+ if(gen){const G=T0.filter(pasa),kp=(v,l)=>`<div class="card kpi"><b>${nf(v,0)}</b><span>${l}</span></div>`;
+  $('#kp').innerHTML=`<div class="grid g4" style="margin-bottom:12px">${kp(uniq(R.map(r=>r.trabajador)).length,'Trabajadores')}${kp(jornadasDe(R),'Jornadas de trabajadores (suma de días laborados)')}${kp(diasLab(R),'Días con trabajo registrado')}${kp(uniq(G.map(r=>r.actividad)).length,'Actividades distintas')}</div>`;
+  $('#out').innerHTML=rgHTML(G);
+  $('#exp').onclick=()=>{const X=rgTablas(G);if(!X.length)return toast('No hay registros para exportar');const W=Math.max(...X.map(t=>t.head.length));exportar([...Array(W)].map((_,i)=>({l:i?'':'Reporte General',v:x=>x[i]??''})),X.flatMap(t=>[[t.titulo],t.head.map(h=>h.replace('\n',' ')),...t.body,t.foot,[]]),'Reporte General trabajadores Palma')};
+  $('#pdf').onclick=()=>pdfAbre({finca:f,titulo:'Reporte General de trabajadores',tab:'',base:G,firmas:1,arma:L=>rgTablas(L).map(t=>({...t,titulo:pdfTxt(t.titulo),head:t.head.map(pdfTxt),body:t.body.map(b=>b.map(pdfTxt)),foot:t.foot.map(pdfTxt)}))});return}
  const A=grupo(R,keys,0,[]);const tg=V(R);
  $('#kp').innerHTML=`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(tg.total)}</b><span>Total a pagar (filtrado)</span></div><div class="card kpi"><b>${nf(tg.jornal)}</b><span>Suma de jornal</span></div><div class="card kpi"><b>${money(tg.bono)}</b><span>Bonos</span></div><div class="card kpi"><b>${uniq(R.filter(r=>num(r.total)).map(r=>r.trabajador)).length}</b><span>Trabajadores con pago</span></div></div>`;
  const fila=(x)=>`<tr class="${x.lv===0?'pv0':x.hoja?'':'pv1'}"><td style="padding-left:${8+x.lv*16}px">${esc(x.lbl)}</td><td class="n">${nf(x.jornal)}</td><td class="n">${money(x.precio)}</td><td class="n">${money(x.bono)}</td><td class="n">${money(x.total)}</td></tr>`;
@@ -807,8 +842,6 @@ function vPagos(m,f){const k='pagos';const re=()=>vPagos(m,f);
   if(R.length)t2=`<h3 style="margin-top:18px">Trabajador por semana</h3><div class="tw jtab"><table><thead><tr><th rowspan="2">Detalle</th>${met.map(([,l])=>`<th class="n" colspan="${sems.length}">${l}</th>`).join('')}${met.map(([,l])=>`<th class="n" rowspan="2">Total ${l.toLowerCase()}</th>`).join('')}</tr><tr>${met.map(()=>sems.map(([,w])=>`<th class="n">${w}</th>`).join('')).join('')}</tr></thead><tbody>${trab.map(t=>filaT(t,R.filter(r=>r.trabajador===t))).join('')}</tbody><tfoot>${filaT('Total general',R).replace('<tr class="">','<tr>')}</tfoot></table></div>`}
  const tit={trab:'Por semana y trabajador',lote:'Por semana, finca y lote',dia:'Por semana, día y actividad'}[F_.vista]||'Por semana y trabajador';
  $('#out').innerHTML=`<h3>${tit}</h3>${t1}${t2}`;
- m.querySelectorAll('.filters [data-f]').forEach(e=>e.onchange=()=>{F_[e.dataset.f]=e.value;re()});
- bindTabs(m,v=>{F_.vista=v;re()});
  $('#exp').onclick=()=>exportar([{l:'Detalle',v:x=>' '.repeat(x.lv*2)+x.lbl},{k:'jornal',l:'Suma de jornal',n:1},{k:'precio',l:'Promedio de precio',n:1},{k:'bono',l:'Suma de bono',n:1},{k:'total',l:'Suma de total',n:1}],[...A,{lv:0,lbl:'Total general',...tg}],'Pagos actividades Palma '+tit);
  $('#pdf').onclick=()=>pdfAbre({finca:f,titulo:'Pagos Actividades Palma',base:R,firmas:1,arma:L=>[{cols:[{k:'lbl',l:'Detalle'},{k:'jornal',l:'Suma de jornal',n:1},{k:'precio',l:'Promedio de precio',n:1,f:money},{k:'bono',l:'Suma de bono',n:1,f:money},{k:'total',l:'Suma de total',n:1,f:money}],rows:grupo(L,keys,0,[]),pie:{lbl:'Total general',...V(L)}}]})}
 
