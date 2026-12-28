@@ -287,7 +287,8 @@ function F(d,v){const id='f_'+d.k,c=d.w?` class="${d.w}"`:'';
  return `<label${c}>${esc(d.l)}<input name="${d.k}" id="${id}" type="${d.t==='num'?'number':d.t||'text'}" ${d.t==='num'?'step="any" inputmode="decimal"':''} value="${esc(v??(d.t==='num'?'':''))}" ${d.req?'required':''}></label>`}
 function leer(root,defs){const o={};defs.forEach(d=>{if(d.t==='calc')return;const e=root.querySelector(`[name="${d.k}"]`);if(!e)return;o[d.k]=d.t==='num'?num(e.value):e.value.trim()});return o}
 // tabla
-function tabla(cols,rows,{click,foot=true,page=0,per=100,stack=true,rowCls}={}){
+let TODO_PG=false; // al leer una tabla para el PDF se dibujan todas las filas, sin páginas
+function tabla(cols,rows,{click,foot=true,page=0,per=100,stack=true,rowCls}={}){if(TODO_PG){page=0;per=Infinity}
  if(!rows.length)return '<div class="empty card">Sin registros para los filtros elegidos.</div>';
  const pg=rows.slice(page*per,(page+1)*per);
  const th=cols.map(c=>`<th class="${c.n?'n':''}">${esc(c.l)}</th>`).join('');
@@ -742,26 +743,28 @@ const calcAct=o=>({...o,...('material' in o?{material:o.material||'Ninguno'}:{})
 function vAct(m,f){const k='act'+f;TAB[k]=TAB[k]||'reg';const c=CAT(f);
  const re=()=>vAct(m,f);const A=S.actividades.filter(a=>a.finca===f);
  const resp=ME.rol.startsWith('resp_');
- m.innerHTML=cab(f,'act',`${can('act',f,true)?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nueva actividad</button><button class="ghost" id="actu">Actualizar</button>`:''}<button class="ghost" id="exp">Exportar</button>`)+
+ m.innerHTML=cab(f,'act',`${can('act',f,true)?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nueva actividad</button><button class="ghost" id="actu">Actualizar</button>`:''}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+
  (resp?`<p class="mute" style="margin-top:-6px">Lo que registre aquí lo revisa la asistente de producción. Puede corregir sus registros mientras estén pendientes u observados.</p>`:'')+
  tabs([['reg','Registro diario'],['trab','Resumen por trabajador'],['actv','Resumen por actividad'],['mat','Rendimiento y materiales'],...(esAsis()?[]:[])],TAB[k])+filtroHTML(k,[{k:'lote',l:'Lote',o:c.lotes},{k:'trabajador',l:'Trabajador',o:uniq(A.map(a=>a.trabajador)).sort()},{k:'actividad',l:'Actividad',o:uniq(A.map(a=>a.actividad)).sort()},{k:'estado',l:'Estado',o:['Pendiente','Observado','Revisado']},...(resp?[{k:'creadoPor',l:'Registrado por',o:uniq(A.map(a=>a.creadoPor))}]:[])])+'<div id="out"></div>';
- const R=aplicaFiltro(A,k,['lote','trabajador','actividad','estado','creadoPor']);const out=$('#out');let cols=colsAct(false,f),rows=R;
+ const R=aplicaFiltro(A,k,['lote','trabajador','actividad','estado','creadoPor']);const out=$('#out');let cols=colsAct(false,f),rows=R,arma;
  if(TAB[k]==='reg'){const fl=FIL[k];out.innerHTML=`${esAsis()&&R.some(a=>a.estado!=='Revisado')?`<div class="row" style="margin-bottom:8px"><button class="sm ghost" id="revall">Marcar como revisados los ${R.filter(a=>a.estado!=='Revisado').length} registros filtrados</button></div>`:''}`+tabla(cols,enPares(R),{click:1,page:fl.page||0,rowCls:clsPar});bindTabla(out,id=>formAct(f,id,re),p=>{fl.page=p;re()});
   const ra=$('#revall');if(ra)ra.onclick=()=>confirmar('¿Marcar como revisados todos los registros filtrados?',async()=>{for(const a of R.filter(a=>a.estado!=='Revisado'))await DB.upd('actividades',a.id,{estado:'Revisado',revisadoPor:ME.nombre});toast('Listo');re()})}
- else if(TAB[k]==='trab'){rows=pivot(R,a=>a.trabajador,{dias:a=>a.jornal,bono:a=>a.bono,total:a=>a.total}).sort((a,b)=>b.total-a.total);cols=[{k:'k',l:'Trabajador'},{k:'n',l:'Registros',n:1,s:1},{k:'dias',l:'Jornales',n:1,s:1},{k:'bono',l:'Bonos',n:1,s:1,f:money},{k:'total',l:'Total a pagar',n:1,s:1,f:money}];out.innerHTML=tabla(cols,rows)}
- else if(TAB[k]==='actv'){rows=pivot(R,a=>a.actividad,{dias:a=>a.jornal,total:a=>a.total,cant:a=>a.cant}).sort((a,b)=>b.total-a.total);cols=[{k:'k',l:'Actividad'},{k:'n',l:'Registros',n:1,s:1},{k:'dias',l:'Jornales',n:1,s:1},{k:'cant',l:'Cantidad (rend.)',n:1},{k:'total',l:'Total',n:1,s:1,f:money}];out.innerHTML=`<div class="grid g2"><div>${tabla(cols,rows)}</div><div class="card">${barras(rows.slice(0,12).map(x=>({l:x.k,v:x.total,f:money})),f==='platano'?'y':'')}</div></div>`}
- else{const r1=pivot(R.filter(a=>a.cant>0),a=>a.actividad+' · '+a.rend,{cant:a=>a.cant}),r2_=pivot(R.flatMap(matsDe).filter(a=>a.cantMat>0),a=>a.material+(a.medida&&a.medida!=='Ninguno'?' ('+a.medida+')':''),{cant:a=>a.cantMat});
+ else if(TAB[k]==='trab'){const P=R=>pivot(R,a=>a.trabajador,{dias:a=>a.jornal,bono:a=>a.bono,total:a=>a.total}).sort((a,b)=>b.total-a.total);rows=P(R);arma=L=>[{cols,rows:P(L)}];cols=[{k:'k',l:'Trabajador'},{k:'n',l:'Registros',n:1,s:1},{k:'dias',l:'Jornales',n:1,s:1},{k:'bono',l:'Bonos',n:1,s:1,f:money},{k:'total',l:'Total a pagar',n:1,s:1,f:money}];out.innerHTML=tabla(cols,rows)}
+ else if(TAB[k]==='actv'){const P=R=>pivot(R,a=>a.actividad,{dias:a=>a.jornal,total:a=>a.total,cant:a=>a.cant}).sort((a,b)=>b.total-a.total);rows=P(R);arma=L=>[{cols,rows:P(L)}];cols=[{k:'k',l:'Actividad'},{k:'n',l:'Registros',n:1,s:1},{k:'dias',l:'Jornales',n:1,s:1},{k:'cant',l:'Cantidad (rend.)',n:1},{k:'total',l:'Total',n:1,s:1,f:money}];out.innerHTML=`<div class="grid g2"><div>${tabla(cols,rows)}</div><div class="card">${barras(rows.slice(0,12).map(x=>({l:x.k,v:x.total,f:money})),f==='platano'?'y':'')}</div></div>`}
+ else{const pR=R=>pivot(R.filter(a=>a.cant>0),a=>a.actividad+' · '+a.rend,{cant:a=>a.cant}),pM=R=>pivot(R.flatMap(matsDe).filter(a=>a.cantMat>0),a=>a.material+(a.medida&&a.medida!=='Ninguno'?' ('+a.medida+')':''),{cant:a=>a.cantMat}),r1=pR(R),r2_=pM(R);
+  arma=L=>[{titulo:'Rendimiento por actividad',cols:[{k:'k',l:'Actividad · unidad'},{k:'n',l:'Registros',n:1},{k:'cant',l:'Cantidad',n:1}],rows:pR(L).sort((a,b)=>b.cant-a.cant)},{titulo:'Materiales usados',cols,rows:pM(L).sort((a,b)=>b.cant-a.cant)}];
   rows=r2_;cols=[{k:'k',l:'Material'},{k:'n',l:'Registros',n:1},{k:'cant',l:'Cantidad usada',n:1}];
   out.innerHTML=`<div class="grid g2"><div><h3>Rendimiento por actividad</h3>${tabla([{k:'k',l:'Actividad · unidad'},{k:'n',l:'Registros',n:1},{k:'cant',l:'Cantidad',n:1}],r1.sort((a,b)=>b.cant-a.cant),{foot:false})}</div><div><h3>Materiales usados</h3>${tabla(cols,r2_.sort((a,b)=>b.cant-a.cant),{foot:false})}</div></div>`}
- bindTabs(m,t=>{TAB[k]=t;re()});bindFiltro(m,k,re);const n=$('#nuevo');if(n)n.onclick=()=>formAct(f,null,re);const ac=$('#actu');if(ac)ac.onclick=async()=>{ac.disabled=true;ac.textContent='Cargando…';try{await elegirActualizar(f,re)}finally{ac.disabled=false;ac.textContent='Actualizar'}};$('#exp').onclick=()=>exportar(cols,rows,'Actividades '+FINCAS[f].n)}
+ bindTabs(m,t=>{TAB[k]=t;re()});bindFiltro(m,k,re);const n=$('#nuevo');if(n)n.onclick=()=>formAct(f,null,re);const ac=$('#actu');if(ac)ac.onclick=async()=>{ac.disabled=true;ac.textContent='Cargando…';try{await elegirActualizar(f,re)}finally{ac.disabled=false;ac.textContent='Actualizar'}};$('#exp').onclick=()=>exportar(cols,rows,'Actividades '+FINCAS[f].n);$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'act'),cols,base:porDia(enPares(R)),arma,firmas:1})}
+const porDia=R=>[...R].sort(porFecha); // en papel, del día más antiguo al más nuevo
 
 function vRevision(m){const k='rev';FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',estado:'Pendiente'};const re=()=>vRevision(m);
  const A=S.actividades;const R=enPares(aplicaFiltro(A,k,['finca','estado','creadoPor']));const pend=f=>A.filter(a=>a.finca===f&&a.estado==='Pendiente').length;
- m.innerHTML=`<div class="head"><div><h1>Revisión de actividades</h1><p class="mute" style="margin:0">Registros que ingresan los responsables de cada finca. Ábralos para revisar, corregir o dejar una observación.</p></div></div>
+ m.innerHTML=`<div class="head"><div><h1>Revisión de actividades</h1><p class="mute" style="margin:0">Registros que ingresan los responsables de cada finca. Ábralos para revisar, corregir o dejar una observación.</p></div><button class="ghost noprint" id="pdf">Descargar PDF</button></div>
  <div class="grid g4" style="margin-bottom:14px">${['palma','platano'].map(f=>`<div class="card kpi ci f-${f}"><span class="kic">${ico('act')}</span><b>${pend(f)}</b><span>Pendientes · Finca ${FINCAS[f].n}</span></div>`).join('')}<div class="card kpi ci f-obs"><span class="kic">${ico('revision')}</span><b>${A.filter(a=>a.estado==='Observado').length}</b><span>Con observación</span></div></div>`
  +filtroHTML(k,[{k:'finca',l:'Finca',o:['palma','platano']},{k:'estado',l:'Estado',o:['Pendiente','Observado','Revisado']},{k:'creadoPor',l:'Registrado por',o:uniq(A.map(a=>a.creadoPor))}])+`<div id="out"></div>`;
  const out=$('#out');out.innerHTML=(R.some(a=>a.estado==='Pendiente')?`<div class="row" style="margin-bottom:8px"><button class="sm ghost" id="revall">Marcar ${R.filter(a=>a.estado==='Pendiente').length} pendientes filtrados como revisados</button></div>`:'')+tabla(colsAct(true),R,{click:1,page:FIL[k].page||0,rowCls:clsPar});
- bindTabla(out,id=>formAct(A.find(a=>a.id===id).finca,id,re),p=>{FIL[k].page=p;re()});bindFiltro(m,k,re);
+ bindTabla(out,id=>formAct(A.find(a=>a.id===id).finca,id,re),p=>{FIL[k].page=p;re()});bindFiltro(m,k,re);$('#pdf').onclick=()=>pdfAbre({titulo:'Revisión de actividades',cols:colsAct(true),base:porDia(R),firmas:1});
  const ra=$('#revall');if(ra)ra.onclick=()=>confirmar('¿Marcar como revisados los pendientes filtrados?',async()=>{for(const a of R.filter(a=>a.estado==='Pendiente'))await DB.upd('actividades',a.id,{estado:'Revisado',revisadoPor:ME.nombre});toast('Listo');re()})}
 
 /* ============ PAGOS ACTIVIDADES PALMA ============ */
@@ -774,7 +777,7 @@ function vPagos(m,f){const k='pagos';const re=()=>vPagos(m,f);
  const F_=FIL[k]||(FIL[k]={desde:'',hasta:'',q:'',vista:'trab'});
  if(F_.sd===undefined){F_.sd=String(SK.length>1?SK[SK.length-2][0]:SK[0]?.[0]||'');F_.sh=String(SK[SK.length-1]?.[0]||'')}
  const optSem=v=>`<option value="">Todas</option>`+SK.map(([x,w])=>`<option value="${x}"${String(x)===v?' selected':''}>${w}${String(x).slice(0,4)!==String(SK[SK.length-1][0]).slice(0,4)?' ('+String(x).slice(0,4)+')':''}</option>`).join('');
- m.innerHTML=cab(f,'pagos',`<button class="ghost" id="exp">Exportar</button>`)+
+ m.innerHTML=cab(f,'pagos',`<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+
   `<p class="mute" style="margin-top:-6px">Resumen de pagos de las actividades registradas en Control de actividades diarias de Palma (no incluye las filas «Todo el personal»). Elija las semanas a pagar.</p>`+
   `<div class="filters noprint"><label>Semana desde<select data-f="sd">${optSem(F_.sd)}</select></label><label>Semana hasta<select data-f="sh">${optSem(F_.sh)}</select></label>`+
   [{k:'mes',l:'Mes',o:mesesDe(T)},{k:'fecha',l:'Fecha',o:uniq(T.map(r=>r.fecha)).sort().reverse()},{k:'trabajador',l:'Trabajador',o:uniq(T.map(r=>r.trabajador)).sort()},{k:'loteT',l:'Lote',o:uniq(T.map(r=>r.loteT)).sort((a,b)=>a.localeCompare(b,'es',{numeric:true}))},{k:'actividad',l:'Actividad',o:uniq(T.map(r=>r.actividad)).sort()}]
@@ -806,7 +809,8 @@ function vPagos(m,f){const k='pagos';const re=()=>vPagos(m,f);
  $('#out').innerHTML=`<h3>${tit}</h3>${t1}${t2}`;
  m.querySelectorAll('.filters [data-f]').forEach(e=>e.onchange=()=>{F_[e.dataset.f]=e.value;re()});
  bindTabs(m,v=>{F_.vista=v;re()});
- $('#exp').onclick=()=>exportar([{l:'Detalle',v:x=>' '.repeat(x.lv*2)+x.lbl},{k:'jornal',l:'Suma de jornal',n:1},{k:'precio',l:'Promedio de precio',n:1},{k:'bono',l:'Suma de bono',n:1},{k:'total',l:'Suma de total',n:1}],[...A,{lv:0,lbl:'Total general',...tg}],'Pagos actividades Palma '+tit)}
+ $('#exp').onclick=()=>exportar([{l:'Detalle',v:x=>' '.repeat(x.lv*2)+x.lbl},{k:'jornal',l:'Suma de jornal',n:1},{k:'precio',l:'Promedio de precio',n:1},{k:'bono',l:'Suma de bono',n:1},{k:'total',l:'Suma de total',n:1}],[...A,{lv:0,lbl:'Total general',...tg}],'Pagos actividades Palma '+tit);
+ $('#pdf').onclick=()=>pdfAbre({finca:f,titulo:'Pagos Actividades Palma',base:R,firmas:1,arma:L=>[{cols:[{k:'lbl',l:'Detalle'},{k:'jornal',l:'Suma de jornal',n:1},{k:'precio',l:'Promedio de precio',n:1,f:money},{k:'bono',l:'Suma de bono',n:1,f:money},{k:'total',l:'Suma de total',n:1,f:money}],rows:grupo(L,keys,0,[]),pie:{lbl:'Total general',...V(L)}}]})}
 
 /* ============ JORNALES DE ENFUNDE (Finca Plátano) ============ */
 // Lo histórico viene de la hoja «JORNALES ENFUNDE» del Excel (tabla jornales_enf). Los registros nuevos de la
@@ -831,7 +835,7 @@ function vJEnf(m,f){const k='jenf';const c=CAT(f);const re=()=>vJEnf(m,f);const 
  const ult=(S.jornales_enf||[]).slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''))[0]||{};
  const open=crud({tabla:'jornales_enf',finca:f,mod:'jenf',titulo:'Jornal de enfunde',defs,re,calc,nuevo:{sub:ult.sub||c.subfincas[0],tipo:'Ingresos',detalle:ult.detalle||JENF_DET[1],precio:ult.precio||'',color:'Ninguno',n:Math.max(0,...(S.jornales_enf||[]).map(r=>num(r.n)))+1}});
  const abrir=id=>{const r=T.find(x=>x.id===id);if(r&&r.actId)return formAct(f,r.actId,re);open(id)};
- m.innerHTML=cab(f,'jenf',`${w?'<button class="pl" id="nuevo">+ Nuevo registro</button>':''}<button class="ghost" id="exp">Exportar</button>`)+
+ m.innerHTML=cab(f,'jenf',`${w?'<button class="pl" id="nuevo">+ Nuevo registro</button>':''}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+
   `<p class="mute" style="margin-top:-6px">Pago por enfunde (cantidad × precio). Los anticipos van como «Descuentos»: ponga en Precio el valor del anticipo. Los registros nuevos de la actividad 7.4 (Enfundando) que traen pago aparecen aquí solos, marcados «Actividades»; se corrigen en Control de actividades diarias.</p>`+
   filtroHTML(k,[{k:'mes',l:'Mes',o:mesesDe(T)},{k:'sem',l:'Semana',o:semanasDe(T)},{k:'sub',l:'Finca',o:c.subfincas},{k:'lote',l:'Lote',o:uniq(T.map(r=>r.lote)).sort()},{k:'trabajador',l:'Trabajador',o:uniq(T.map(r=>r.trabajador)).sort()},{k:'tipo',l:'Tipo',o:['Ingresos','Descuentos']},{k:'color',l:'Color cinta',o:uniq(T.map(r=>r.color)).sort()},{k:'origen',l:'Origen',o:['Excel','Manual','Actividades']}])+'<div id="kp"></div><div id="out"></div>';
  const R=aplicaFiltro(T,k,['mes','sem','sub','lote','trabajador','tipo','color','origen']);
@@ -842,10 +846,10 @@ function vJEnf(m,f){const k='jenf';const c=CAT(f);const re=()=>vJEnf(m,f);const 
  const out=$('#out');out.className='jtab';out.innerHTML=tabla(cols,R,{click:1,page:FIL[k].page||0,rowCls:r=>r.tipo==='Descuentos'?'jdesc':r.origen==='Actividades'?'jact':''});
  bindTabla(out,abrir,p=>{FIL[k].page=p;re()});bindFiltro(m,k,re);
  const n=$('#nuevo');if(n)n.onclick=()=>open();
- $('#exp').onclick=()=>exportar(cols.map(c=>c.l==='Origen'?{l:'Origen',k:'origen'}:c),R,'Jornales de enfunde')}
+ $('#exp').onclick=()=>exportar(cols.map(c=>c.l==='Origen'?{l:'Origen',k:'origen'}:c),R,'Jornales de enfunde');$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'jenf'),cols:cols.filter(c=>c.k!=='mes'),base:porDia(R),firmas:1})}
 // Resumen como la tabla dinámica del Excel: Tipo › Trabajador › Detalle › Fecha, y Finca › Lote › Color.
 function vJRes(m,f){const k='jres';FIL[k]=FIL[k]||{desde:'',hasta:'',q:''};const re=()=>vJRes(m,f);const T=jornalesEnf();
- m.innerHTML=cab(f,'jres',`<button class="ghost" id="exp">Exportar</button>`)+
+ m.innerHTML=cab(f,'jres',`<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+
   filtroHTML(k,[{k:'mes',l:'Mes',o:mesesDe(T)},{k:'sem',l:'Semana',o:semanasDe(T)},{k:'fecha',l:'Fecha',o:uniq(T.map(r=>r.fecha)).sort().reverse()},{k:'trabajador',l:'Trabajador',o:uniq(T.map(r=>r.trabajador)).sort()},{k:'tipo',l:'Tipo',o:['Ingresos','Descuentos']}])+'<div id="out"></div>';
  m.querySelectorAll('[data-f="fecha"] option').forEach(o=>{if(o.value)o.textContent=fdate(o.value)});
  const R=aplicaFiltro(T,k,['mes','sem','fecha','trabajador','tipo']);
@@ -862,7 +866,9 @@ function vJRes(m,f){const k='jres';FIL[k]=FIL[k]||{desde:'',hasta:'',q:''};const
  const t2=B.length?`<div class="tw"><table><thead><tr><th>Finca · lote · color</th><th class="n">Suma de cantidad</th></tr></thead><tbody>${B.map(x=>fila(x,`<td class="n">${nf(x.cant,0)}</td>`)).join('')}</tbody><tfoot><tr><td>Total general</td><td class="n">${nf(tb,0)}</td></tr></tfoot></table></div>`:'';
  $('#out').innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start"><div><h3>Jornales por trabajador</h3>${t1}</div><div><h3>Cantidad enfundada por finca, lote y color</h3>${t2}</div></div>`;
  bindFiltro(m,k,re);
- $('#exp').onclick=()=>exportar([{l:'Detalle',v:x=>' '.repeat(x.lv*2)+x.lbl},{k:'cant',l:'Suma de cantidad',n:1},{k:'prom',l:'Promedio de precio',n:1},{k:'total',l:'Suma de total',n:1}],A,'Resumen jornales enfunde')}
+ $('#exp').onclick=()=>exportar([{l:'Detalle',v:x=>' '.repeat(x.lv*2)+x.lbl},{k:'cant',l:'Suma de cantidad',n:1},{k:'prom',l:'Promedio de precio',n:1},{k:'total',l:'Suma de total',n:1}],A,'Resumen jornales enfunde');
+ $('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'jres'),base:R,firmas:1,arma:L=>{const Y=L.filter(r=>r.tipo!=='Descuentos');return [{titulo:'Jornales por trabajador',cols:[{k:'lbl',l:'Detalle'},{k:'cant',l:'Suma de cantidad',n:1,f:v=>nf(v,0)},{k:'prom',l:'Promedio de precio',n:1,f:money},{k:'total',l:'Suma de total',n:1,f:money}],rows:grupo(L,[fT,r=>r.trabajador,r=>r.detalle,fF],0,v1,[]),pie:{lbl:'Total general',...v1(L)}},
+  {titulo:'Cantidad enfundada por finca, lote y color',cols:[{k:'lbl',l:'Finca · lote · color'},{k:'cant',l:'Suma de cantidad',n:1,f:v=>nf(v,0)}],rows:grupo(Y,[r=>r.sub,r=>r.lote,r=>r.color],0,L=>({cant:sum(L,r=>r.cant)}),[]),pie:{lbl:'Total general',cant:sum(Y,r=>r.cant)}}]}})}
 
 /* ============ CRUD genérico ============ */
 function crud({tabla:t,finca,mod,titulo,defs,cols,calc=o=>o,nuevo={},re,wmod}){
@@ -896,14 +902,15 @@ function tablaDin(out,{key,rows,filtros,keys,meds,titulo,nota,kpis,re}){
  out.innerHTML=`<h2 class="tdin">${esc(titulo)}</h2>${nota?`<p class="mute small">${nota}</p>`:''}<div class="filters noprint">${filtros.map(sel).join('')}</div>${kpis?kpis(R):''}`+
   (A.length?`<div class="tw"><table class="tdin"><thead><tr><th>${esc(keys.map(k=>k.l).join(' › '))}</th>${meds.map(m=>`<th class="n">${esc(m.l)}</th>`).join('')}</tr></thead><tbody>${A.map(x=>`<tr class="${x.lv===0&&keys.length>1?'pv0':x.hoja?'':'pv1'}"><td style="padding-left:${8+x.lv*18}px">${esc(x.lbl)}</td>${meds.map((m,i)=>`<td class="n">${fm(m,x[i])}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Total general</td>${meds.map((m,i)=>`<td class="n">${fm(m,tg[i])}</td>`).join('')}</tr></tfoot></table></div>`:'<div class="empty card">Sin registros para los filtros elegidos.</div>');
  out.querySelectorAll('[data-f]').forEach(e=>e.onchange=()=>{F_[e.dataset.f]=e.value;re()});
- return {cols:[{k:'det',l:keys.map(k=>k.l).join(' › ')},...meds.map((m,i)=>({k:i,l:m.l,n:1}))],rows:[...A.map(x=>({...x,det:'  '.repeat(x.lv)+x.lbl})),{det:'Total general',...tg}]}}
+ return {cols:[{k:'det',l:keys.map(k=>k.l).join(' › ')},...meds.map((m,i)=>({k:i,l:m.l,n:1}))],rows:[...A.map(x=>({...x,det:'  '.repeat(x.lv)+x.lbl})),{det:'Total general',...tg}],base:R,
+  arma:L=>[{cols:[{k:'lbl',l:keys.map(k=>k.l).join(' › ')},...meds.map((m,i)=>({k:i,l:m.l,n:1,f:v=>fm(m,v)}))],rows:grupo(L,keys,0,[]).map(x=>keys.length>1?x:{...x,lv:undefined}),pie:{lbl:'Total general',...V(L)}}]}}
 const opSem=(k,sk)=>R=>{const m=new Map();R.forEach(r=>{if(r[sk])m.set(r[sk],r[k])});return [...m.entries()].sort((a,b)=>a[0]-b[0]).map(([s,w])=>[w,w])};
 const opMes=k=>R=>MESES.filter(x=>R.some(r=>r[k]===x)).map(x=>[x,x]);
 const opVal=(k,f)=>R=>uniq(R.map(r=>r[k]).filter(v=>v!==''&&v!=null)).sort((a,b)=>String(a).localeCompare(String(b),'es',{numeric:true})).map(v=>[v,f?f(v):v]);
 const ultSem=(k,sk)=>R=>{const L=R.filter(r=>r[sk]).sort((a,b)=>b[sk]-a[sk]);return L[0]?String(L[0][k]):''};
 function cajaChica(m,f,re){const c=CAT(f);const defs=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'comprobante',l:'Forma / comprobante',t:'sel',o:c.comprobantes},{k:'nComp',l:'N° comprobante'},{k:'proveedor',l:'Proveedor / cliente',t:'dl',o:uniq(S.caja.map(x=>x.proveedor)),w:'w2'},{k:'detalle',l:'Detalle',w:'w2'},{k:'documento',l:'Documento',t:'sel',o:c.documentos},{k:'ingreso',l:'Ingreso $',t:'num'},{k:'egreso',l:'Egreso $',t:'num'},{k:'_t',l:'Tipo',t:'calc',fmt:o=>tipoCaja(o)},{k:'obs',l:'Observaciones',w:'w2'}];
  const C=S.caja.filter(x=>x.finca===f).sort((a,b)=>a.fecha.localeCompare(b.fecha)||(a.creadoEn||'').localeCompare(b.creadoEn||''));let s=0;C.forEach((x,i)=>{s+=num(x.ingreso)-num(x.egreso);x._saldo=s;x._n=i+1});
- const cols=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{l:'Mes',v:r=>mesDe(r.fecha)},{l:'Semana',v:r=>semXL(r.fecha)},{k:'comprobante',l:'Comprobante'},{k:'nComp',l:'N° comprobante'},{k:'proveedor',l:'Proveedor'},{k:'detalle',l:'Detalle'},{k:'documento',l:'Documento'},{k:'ingreso',l:'Ingreso',n:1,s:1,f:money},{k:'egreso',l:'Egreso',n:1,s:1,f:money},{k:'_saldo',l:'Saldo',n:1,f:money},{l:'Tipo',v:r=>tipoCaja(r)},{k:'obs',l:'Observaciones'}];
+ const cols=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{l:'Mes',v:r=>mesDe(r.fecha),pdf:0},{l:'Semana',v:r=>semXL(r.fecha),pl:'Sem'},{k:'comprobante',l:'Comprobante'},{k:'nComp',l:'N° comprobante'},{k:'proveedor',l:'Proveedor'},{k:'detalle',l:'Detalle'},{k:'documento',l:'Documento'},{k:'ingreso',l:'Ingreso',n:1,s:1,f:money},{k:'egreso',l:'Egreso',n:1,s:1,f:money},{k:'_saldo',l:'Saldo',n:1,f:money},{l:'Tipo',v:r=>tipoCaja(r)},{k:'obs',l:'Observaciones'}];
  const head=document.createElement('div');head.innerHTML=`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(s)}</b><span>Saldo actual de caja chica</span></div><div class="card kpi"><b>${money(sum(C,x=>x.ingreso))}</b><span>Ingresos acumulados</span></div><div class="card kpi"><b>${money(sum(C,x=>x.egreso))}</b><span>Egresos acumulados</span></div></div>${can('caja',f,true)?`<button class="${f==='palma'?'pri':'pl'}" id="ncaja" style="margin-bottom:10px">+ Movimiento de caja</button>`:''}`;m.append(head);
  const open=crud({tabla:'caja',finca:f,mod:'prod',wmod:'caja',titulo:'Movimiento de caja chica',defs,re});
  const key='caja'+f;const out=document.createElement('div');m.append(out);out.innerHTML=filtroHTML(key,[{k:'comprobante',l:'Comprobante',o:c.comprobantes||[]},{k:'documento',l:'Documento',o:c.documentos||[]}]);
@@ -918,7 +925,7 @@ function filasPV(){const P=[...S.prod_palma].sort((a,b)=>(a.fecha||'').localeCom
   mesV:mesDe(p.fechaVenta),semV:semXL(p.fechaVenta),skV:skXL(p.fechaVenta),diaV:diaDe(p.fechaVenta),totV:x.totV,ret:x.ret,cobrar:x.cobrar,est:x.est}})}
 function vProdPalma(m,f){const k='prodpalma';TAB[k]=TAB[k]||'pv';const c=CAT(f);const re=()=>vProdPalma(m,f);const w=can('prod',f,true);
  const btn=w&&TAB[k]==='pv'?'<button class="pri" id="nuevo">+ Registro de producción y venta</button>':'';
- m.innerHTML=cab(f,'prod',`${btn}<button class="ghost" id="exp">Exportar</button>`)+tabs([['pv','Producción y venta'],['rp','Resumen producción'],['rv','Resumen venta'],['cxc','Resumen de cuentas x cobrar'],['caja','Caja chica'],['rcc','Resumen de caja chica']],TAB[k]);
+ m.innerHTML=cab(f,'prod',`${btn}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+tabs([['pv','Producción y venta'],['rp','Resumen producción'],['rv','Resumen venta'],['cxc','Resumen de cuentas x cobrar'],['caja','Caja chica'],['rcc','Resumen de caja chica']],TAB[k]);
  const defs=[{k:'fecha',l:'Fecha de producción',t:'date',req:1},{k:'lote',l:'Lote',t:'sel',o:c.lotes.map(l=>'Lote '+l),req:1},{k:'kg',l:'Kg',t:'num'},{k:'racimos',l:'Racimos',t:'num'},{k:'_t',l:'Toneladas (Kg ÷ 1000)',t:'calc',fmt:o=>nf(pp(o).ton,3)},{k:'_p',l:'Peso promedio por racimo',t:'calc',fmt:o=>nf(pp(o).prom)},{k:'precio',l:'Precio de venta ($/t)',t:'num'},{k:'_f',l:'Valor a facturar (Ton × precio)',t:'calc',fmt:o=>money(pp(o).fact)},{k:'responsable',l:'Responsable',t:'dl',o:['Ing. Ramiro Sanchez'],w:'w2'},
   {k:'fechaVenta',l:'Fecha de venta',t:'date'},{k:'factura',l:'N° factura'},{k:'cliente',l:'Cliente',t:'dl',o:uniq([...c.clientes,...S.prod_palma.map(p=>p.cliente)]),w:'w2'},{k:'_tonV',l:'Ton vendidas (= Toneladas)',t:'calc',fmt:o=>nf(vta(o).tonVenta,3)},{k:'_preV',l:'Precio / ton (= Precio de venta)',t:'calc',fmt:o=>money(vta(o).precioVenta)},{k:'_tv',l:'Total (Ton × precio)',t:'calc',fmt:o=>money(pp(vta(o)).totV)},{k:'_r',l:'Retención 1 %',t:'calc',fmt:o=>money(pp(vta(o)).ret)},{k:'_v',l:'Valor a cobrar (Total − ret.)',t:'calc',fmt:o=>money(pp(vta(o)).cobrar)},{k:'fechaPago',l:'Fecha de pago',t:'date'},{k:'_e',l:'Estado',t:'calc',fmt:o=>pp(vta(o)).est}];
  const vta=o=>({...o,tonVenta:num(o.kg)/1000,precioVenta:num(o.precio),fechaVenta:o.fechaVenta||o.fecha||''});
@@ -926,11 +933,11 @@ function vProdPalma(m,f){const k='prodpalma';TAB[k]=TAB[k]||'pv';const c=CAT(f);
  // Fecha de venta = fecha de producción, se llena sola (se puede cambiar a mano)
  const open=id=>{open0(id);const fp=dlg.querySelector('[name="fecha"]'),fv=dlg.querySelector('[name="fechaVenta"]');if(!fp||!fv)return;let prev=fp.value;if(!fv.value)fv.value=prev;
   fp.addEventListener('input',()=>{if(!fv.value||fv.value===prev)fv.value=fp.value;prev=fp.value})};
- const P=filasPV();let cols,rows;const out=document.createElement('div');m.append(out);
+ const P=filasPV();let cols,rows,px;const out=document.createElement('div');m.append(out);
  const fFecha=(k,l)=>({k,l,o:opVal(k,fdate)});
  if(TAB[k]==='pv'){const T=TAB[k];
-  cols=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes'},{k:'sem',l:'Semana'},{k:'dia',l:'Día'},{k:'lote',l:'Lote'},{k:'kg',l:'Kg',n:1,s:1,f:v=>nf(v,0)},{k:'ton',l:'Ton',n:1,s:1},{k:'racimos',l:'Racimos',n:1,s:1,f:v=>nf(v,0)},{k:'prom',l:'Peso promedio por racimo',n:1},{k:'precio',l:'Precio de venta',n:1,f:money},{k:'fact',l:'Valor a facturar',n:1,s:1,f:money},{k:'responsable',l:'Responsable'},
-   {k:'fechaVenta',l:'Fecha',f:fdate},{k:'mesV',l:'Mes'},{k:'semV',l:'Semana'},{k:'diaV',l:'Día'},{k:'factura',l:'Factura'},{k:'cliente',l:'Cliente'},{k:'tonVenta',l:'Ton',n:1,s:1},{k:'precioVenta',l:'Precio / ton',n:1,f:money},{k:'totV',l:'Total',n:1,s:1,f:money},{k:'ret',l:'Ret 1 %',n:1,s:1,f:money},{k:'cobrar',l:'Valor a cobrar',n:1,s:1,f:money},{k:'fechaPago',l:'Fecha de pago',f:fdate},{k:'est',l:'Estado',h:r=>estTag(r.est)}];
+  cols=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes',pdf:0},{k:'sem',l:'Semana',pl:'Sem'},{k:'dia',l:'Día',pdf:0},{k:'lote',l:'Lote'},{k:'kg',l:'Kg',n:1,s:1,f:v=>nf(v,0)},{k:'ton',l:'Ton',n:1,s:1},{k:'racimos',l:'Racimos',n:1,s:1,f:v=>nf(v,0)},{k:'prom',l:'Peso promedio por racimo',n:1},{k:'precio',l:'Precio de venta',n:1,f:money},{k:'fact',l:'Valor a facturar',n:1,s:1,f:money},{k:'responsable',l:'Responsable',pdf:0},
+   {k:'fechaVenta',l:'Fecha',f:fdate,pl:'Fecha de venta'},{k:'mesV',l:'Mes',pdf:0},{k:'semV',l:'Semana',pdf:0},{k:'diaV',l:'Día',pdf:0},{k:'factura',l:'Factura'},{k:'cliente',l:'Cliente'},{k:'tonVenta',l:'Ton',n:1,s:1,pl:'Ton vendidas'},{k:'precioVenta',l:'Precio / ton',n:1,f:money},{k:'totV',l:'Total',n:1,s:1,f:money},{k:'ret',l:'Ret 1 %',n:1,s:1,f:money},{k:'cobrar',l:'Valor a cobrar',n:1,s:1,f:money},{k:'fechaPago',l:'Fecha de pago',f:fdate},{k:'est',l:'Estado',h:r=>estTag(r.est)}];
   out.innerHTML=`<h2 class="tdin">Registro de producción y venta de palma ${esc((P.slice(-1)[0]?.fecha||today()).slice(0,4))}</h2>`+filtroHTML(k,[{k:'lote',l:'Lote',o:c.lotes.map(l=>'Lote '+l)},{k:'cliente',l:'Cliente',o:uniq(P.map(p=>p.cliente).filter(Boolean))},{k:'est',l:'Estado',o:['Pagado','Pendiente de cobrar','Sin vender']}]);
   rows=aplicaFiltro(P,k,['lote','cliente','est']).sort((a,b)=>a._n-b._n);if(FIL[k].page===undefined)FIL[k].page=Math.max(0,Math.ceil(rows.length/100)-1);
   const d=document.createElement('div');out.append(d);
@@ -940,26 +947,26 @@ function vProdPalma(m,f){const k='prodpalma';TAB[k]=TAB[k]||'pv';const c=CAT(f);
    filtros:[{k:'responsable',l:'Responsable',o:opVal('responsable')},{k:'mes',l:'Mes',o:opMes('mes')},{k:'sem',l:'Semana',o:opSem('sem','sk'),def:ultSem('sem','sk')}],
    keys:[{l:'Día de producción',v:r=>r.fecha,lbl:fdate},{l:'Lote',v:r=>r.lote}],
    meds:[{l:'Suma de Kg',v:r=>r.kg,f:v=>nf(v,0)},{l:'Suma de Ton',v:r=>r.ton},{l:'Suma de racimos',v:r=>r.racimos,f:v=>nf(v,0)},{l:'Promedio de peso promedio por racimo',v:r=>r.prom,avg:1},{l:'Promedio de precio de venta',v:r=>r.precio,avg:1,f:money},{l:'Suma de valor a facturar',v:r=>r.fact,f:money},{l:'Suma de valor a cobrar',v:r=>r.cobrar,f:money}],
-   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R,r=>r.ton))} t</b><span>Toneladas producidas</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.racimos),0)}</b><span>Racimos</span></div><div class="card kpi"><b>${money(sum(R,r=>r.fact))}</b><span>Valor a facturar</span></div><div class="card kpi"><b>${money(sum(R,r=>r.cobrar))}</b><span>Valor a cobrar</span></div></div>`});cols=x.cols;rows=x.rows}
+   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R,r=>r.ton))} t</b><span>Toneladas producidas</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.racimos),0)}</b><span>Racimos</span></div><div class="card kpi"><b>${money(sum(R,r=>r.fact))}</b><span>Valor a facturar</span></div><div class="card kpi"><b>${money(sum(R,r=>r.cobrar))}</b><span>Valor a cobrar</span></div></div>`});cols=x.cols;rows=x.rows;px=x}
  else if(TAB[k]==='rv'){const x=tablaDin(out,{key:'rv',re,rows:P.filter(r=>r.factura),titulo:'Resumen de venta de palma',
    filtros:[{k:'mesV',l:'Mes',o:opMes('mesV')},{k:'semV',l:'Semana',o:opSem('semV','skV'),def:ultSem('semV','skV')}],
    keys:[{l:'Clientes',v:r=>r.cliente||'(sin cliente)'},{l:'Fecha',v:r=>r.fechaVenta||'',lbl:x=>fdate(x)||'(sin fecha)'},{l:'Factura',v:r=>r.factura}],
    meds:[{l:'Suma de Ton',v:r=>r.tonVenta},{l:'Promedio de precio / ton',v:r=>r.precioVenta,avg:1,f:money},{l:'Suma de total',v:r=>r.totV,f:money},{l:'Suma de ret 1 %',v:r=>r.ret,f:money},{l:'Suma de valor a cobrar',v:r=>r.cobrar,f:money}],
-   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R,r=>r.tonVenta))} t</b><span>Toneladas vendidas</span></div><div class="card kpi"><b>${uniq(R.map(r=>r.factura)).length}</b><span>Facturas</span></div><div class="card kpi"><b>${money(sum(R,r=>r.totV))}</b><span>Total facturado</span></div><div class="card kpi"><b>${money(sum(R,r=>r.cobrar))}</b><span>Valor a cobrar (−1 %)</span></div></div>`});cols=x.cols;rows=x.rows}
+   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R,r=>r.tonVenta))} t</b><span>Toneladas vendidas</span></div><div class="card kpi"><b>${uniq(R.map(r=>r.factura)).length}</b><span>Facturas</span></div><div class="card kpi"><b>${money(sum(R,r=>r.totV))}</b><span>Total facturado</span></div><div class="card kpi"><b>${money(sum(R,r=>r.cobrar))}</b><span>Valor a cobrar (−1 %)</span></div></div>`});cols=x.cols;rows=x.rows;px=x}
  else if(TAB[k]==='cxc'){const x=tablaDin(out,{key:'cxc',re,rows:P.filter(r=>r.factura),titulo:'Resumen cuentas por cobrar palma',
    nota:'Una factura pasa a «Pagado» cuando se registra su fecha de pago (abra el registro en «Producción y venta»).',
    filtros:[{k:'mesV',l:'Mes',o:opMes('mesV')},{k:'semV',l:'Semana',o:opSem('semV','skV')},fFecha('fechaVenta','Fecha'),{k:'est',l:'Estado',o:()=>[['Pendiente de cobrar','Pendiente de cobrar'],['Pagado','Pagado']],def:()=>'Pendiente de cobrar'}],
    keys:[{l:'Cliente',v:r=>r.cliente||'(sin cliente)'},{l:'Estado',v:r=>r.est},{l:'Factura',v:r=>r.factura}],
    meds:[{l:'Suma de total',v:r=>r.totV,f:money},{l:'Suma de ret 1 %',v:r=>r.ret,f:money},{l:'Suma de valor a cobrar',v:r=>r.cobrar,f:money}],
-   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(sum(R.filter(r=>r.est!=='Pagado'),r=>r.cobrar))}</b><span>Pendiente de cobrar</span></div><div class="card kpi"><b>${money(sum(R.filter(r=>r.est==='Pagado'),r=>r.cobrar))}</b><span>Pagado</span></div><div class="card kpi"><b>${uniq(R.filter(r=>r.est!=='Pagado').map(r=>r.factura)).length}</b><span>Facturas pendientes</span></div></div>`});cols=x.cols;rows=x.rows}
+   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(sum(R.filter(r=>r.est!=='Pagado'),r=>r.cobrar))}</b><span>Pendiente de cobrar</span></div><div class="card kpi"><b>${money(sum(R.filter(r=>r.est==='Pagado'),r=>r.cobrar))}</b><span>Pagado</span></div><div class="card kpi"><b>${uniq(R.filter(r=>r.est!=='Pagado').map(r=>r.factura)).length}</b><span>Facturas pendientes</span></div></div>`});cols=x.cols;rows=x.rows;px=x}
  else if(TAB[k]==='rcc'){const C=S.caja.filter(x=>x.finca===f).map(x=>({...x,mes:mesDe(x.fecha),sem:semXL(x.fecha),sk:skXL(x.fecha),tipo:tipoCaja(x)}));
   const x=tablaDin(out,{key:'rcc'+f,re,rows:C,titulo:'Resumen caja chica',
    filtros:[{k:'mes',l:'Mes',o:opMes('mes')},{k:'sem',l:'Semana',o:opSem('sem','sk')},fFecha('fecha','Fecha')],
    keys:[{l:'Tipo',v:r=>r.tipo||'(sin valor)'},{l:'Proveedor',v:r=>r.proveedor||'(sin proveedor)'},{l:'Detalle',v:r=>r.detalle||'(sin detalle)'}],
    meds:[{l:'Suma de ingreso',v:r=>r.ingreso,f:v=>num(v)?money(v):''},{l:'Suma de egreso',v:r=>r.egreso,f:v=>num(v)?money(v):''}],
-   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(sum(R,r=>r.ingreso))}</b><span>Ingresos</span></div><div class="card kpi"><b>${money(sum(R,r=>r.egreso))}</b><span>Egresos</span></div><div class="card kpi"><b>${money(sum(R,r=>r.ingreso)-sum(R,r=>r.egreso))}</b><span>Diferencia (ingresos − egresos)</span></div></div>`});cols=x.cols;rows=x.rows}
- else{const x=cajaChica(out,f,re);cols=x.cols;rows=x.rows}
- bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>open();$('#exp').onclick=()=>exportar(cols,rows,'Produccion y venta palma '+TAB[k])}
+   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(sum(R,r=>r.ingreso))}</b><span>Ingresos</span></div><div class="card kpi"><b>${money(sum(R,r=>r.egreso))}</b><span>Egresos</span></div><div class="card kpi"><b>${money(sum(R,r=>r.ingreso)-sum(R,r=>r.egreso))}</b><span>Diferencia (ingresos − egresos)</span></div></div>`});cols=x.cols;rows=x.rows;px=x}
+ else{const x=cajaChica(out,f,re);cols=x.cols;rows=x.rows;px=x}
+ bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>open();$('#exp').onclick=()=>exportar(cols,rows,'Produccion y venta palma '+TAB[k]);$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'prod'),sem:semXL,cols,rows,...px})}
 
 /* ============ CONTROL DE POLINIZACIÓN (PALMA) ============ */
 // Hoja «CONTROL POLINIZACIÓN» del Excel 10: fecha de corte =EDATE(fecha;6), semana =WEEKNUM(;2),
@@ -988,7 +995,7 @@ function filasPol(){const G=polAuto(),todos=S.polinizacion||[];
  return L.map((p,i)=>({...polCalc(p),_n:i+1}))}
 function vPolin(m,f){const k='polin';TAB[k]=TAB[k]||'reg';const c=CAT(f);const re=()=>vPolin(m,f);const w=can('polin',f,true);
  const btn=w&&TAB[k]==='reg'?'<button class="pri" id="nuevo">+ Registro de polinización</button>':'';
- m.innerHTML=cab(f,'polin',`${btn}<button class="ghost" id="exp">Exportar</button>`)+tabs([['reg','Control polinización'],['res','Resumen polinización'],['sem','Resumen por semana']],TAB[k]);
+ m.innerHTML=cab(f,'polin',`${btn}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+tabs([['reg','Control polinización'],['res','Resumen polinización'],['sem','Resumen por semana']],TAB[k]);
  const P=filasPol();
  // columnas de corte visibles: las usadas + 1 (mínimo 3), hasta 8
  const usados=Math.max(0,...P.map(r=>{let u=0;for(let i=1;i<=NCORTES;i++)if(num(r['c'+i])||num(r['s'+i]))u=i;return u}));const K=Math.min(NCORTES,Math.max(3,usados+1));
@@ -1011,10 +1018,10 @@ function vPolin(m,f){const k='polin';TAB[k]=TAB[k]||'reg';const c=CAT(f);const r
   modal('Control de polinización · '+r.lote+' · semana '+r.auto.split('|')[0].slice(5),`<p class="note">Flores sumadas de ${r.nAct||0} actividad(es) de polinización de esta semana en este lote. Para corregir flores, fecha o lote, corrija la actividad en «Control de actividades diarias»; los cortes que escriba aquí se conservan.</p>${w?'':'<p class="note">Solo lectura para su usuario.</p>'}<div class="fgrid">${dA.map(d=>F(d,r[d.k])).join('')}</div>`,B);
   const calcs=dA.filter(d=>d.t==='calc');const up=()=>{const o=cc(leer(dlg,dA));calcs.forEach(d=>$('#f_'+d.k).value=d.fmt(o))};dlg.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',up));up()};
  const open=id=>{if(!id)return nuevoMan();const r=P.find(x=>x.id===id);if(r&&r.auto)return openAuto(r);return openMan(id)};
- const out=document.createElement('div');m.append(out);let cols,rows;
+ const out=document.createElement('div');m.append(out);let cols,rows,px;
  const fFecha=(kk,l)=>({k:kk,l,o:opVal(kk,fdate)});
  if(TAB[k]==='reg'){
-  cols=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes'},{k:'sem',l:'Semana'},{l:'Finca',v:()=>'Finca Palma'},{k:'lote',l:'Lote'},{k:'origen',l:'Origen'},{l:'Flores polinizadas',n:1,s:1,v:r=>r._dia?0:r.flores,h:r=>nf(r._dia?r.floresDia:r.flores,0)},{k:'fCorte',l:'Fecha de corte',f:fdate},{k:'semCorte',l:'Semana de corte'},
+  cols=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes',pdf:0},{k:'sem',l:'Semana'},{l:'Finca',v:()=>'Finca Palma',pdf:0},{k:'lote',l:'Lote'},{k:'origen',l:'Origen'},{l:'Flores polinizadas',n:1,s:1,v:r=>r._dia?0:r.flores,h:r=>nf(r._dia?r.floresDia:r.flores,0)},{k:'fCorte',l:'Fecha de corte',f:fdate},{k:'semCorte',l:'Semana de corte'},
    ...Array.from({length:K},(_,i)=>[{l:'Sem',v:r=>r._dia?'':r['s'+(i+1)]??''},{l:'Corte '+(i+1),n:1,s:1,v:r=>r._dia?'':r['c'+(i+1)]??'',f:v=>v===''?'':nf(v,0)}]).flat(),
    {l:'Total racimos cortados',n:1,s:1,v:r=>r._dia?'':r.tot,f:v=>v===''?'':nf(v,0)},{l:'Saldo',n:1,s:1,v:r=>r._dia?'':r.saldo,f:v=>v===''?'':nf(v,0)},{k:'est',l:'Estado',h:r=>r._dia?'':polTag(r.est)}];
   out.innerHTML=`<h2 class="tdin">Registro de control de polinización ${esc((P.slice(-1)[0]?.fecha||today()).slice(0,4))}</h2>`+filtroHTML(k,[{k:'lote',l:'Lote',o:lotes},{k:'mes',l:'Mes',o:MESES.filter(x=>P.some(r=>r.mes===x))},{k:'est',l:'Estado',o:['FALTANTE','COMPLETO']}]);
@@ -1022,7 +1029,8 @@ function vPolin(m,f){const k='polin';TAB[k]=TAB[k]||'reg';const c=CAT(f);const r
   const R=rows;const kp=document.createElement('div');kp.innerHTML=`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R,r=>r.flores),0)}</b><span>Flores polinizadas</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.tot),0)}</b><span>Racimos cortados</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.saldo),0)}</b><span>Saldo por cortar</span></div><div class="card kpi"><b>${R.filter(r=>r.est==='FALTANTE').length}</b><span>Registros con faltante</span></div></div>`;out.append(kp);
   const d=document.createElement('div');out.append(d);
   // debajo de cada registro semanal, una fila por cada día polinizado (solo detalle: no suma flores ni cortes)
-  const RD=[];rows.forEach(r=>{RD.push(r);const ds=Object.keys(r.dias||{}).sort();ds.forEach(dd=>{const fc=edate(dd,6);RD.push({id:r.id,_dia:1,_n:'',fecha:dd,mes:mesDe(dd),sem:semXL(dd),lote:r.lote,origen:'Día · '+diaDe(dd),floresDia:r.dias[dd],fCorte:fc,semCorte:semXL(fc)})})});
+  const conDias=L=>{const RD=[];L.forEach(r=>{RD.push(r);const ds=Object.keys(r.dias||{}).sort();ds.forEach(dd=>{const fc=edate(dd,6);RD.push({id:r.id,_dia:1,_n:'',fecha:dd,mes:mesDe(dd),sem:semXL(dd),lote:r.lote,origen:'Día · '+diaDe(dd),floresDia:r.dias[dd],fCorte:fc,semCorte:semXL(fc)})})});return RD},RD=conDias(rows);
+  px={base:rows,arma:L=>[{cols,rows:conDias(L).map(r=>r._dia?{...r,lv:1,hoja:true}:{...r,lv:0,hoja:!r.dias}),pieTxt:'Total'}]};
   if(FIL[k].page===undefined)FIL[k].page=Math.max(0,Math.ceil(RD.length/300)-1);
   d.innerHTML=tabla(cols,RD,{click:true,page:FIL[k].page||0,stack:false,per:300,rowCls:r=>r._dia?'pdia':'psem'}).replace('<table class="">','<table class="pvt">').replace('Total ('+RD.length+')','Total ('+rows.length+' registros)');
   bindFiltro(out,k,re);bindTabla(d,open,p=>{FIL[k].page=p;re()})}
@@ -1030,13 +1038,13 @@ function vPolin(m,f){const k='polin';TAB[k]=TAB[k]||'reg';const c=CAT(f);const r
    filtros:[{k:'mes',l:'Mes',o:opMes('mes')},{k:'sem',l:'Semana',o:opSem('sem','sk')},fFecha('fecha','Fecha'),{k:'est',l:'Estado',o:()=>[['FALTANTE','FALTANTE'],['COMPLETO','COMPLETO']]}],
    keys:[{l:'Lote',v:r=>r.lote||'(sin lote)'}],
    meds:[{l:'Suma de flores polinizadas',v:r=>r.flores,f:v=>nf(v,0)},...Array.from({length:K},(_,i)=>({l:'Suma de corte '+(i+1),v:r=>r['c'+(i+1)],f:v=>num(v)?nf(v,0):''})),{l:'Suma de total racimos cortados',v:r=>r.tot,f:v=>nf(v,0)},{l:'Suma de saldo',v:r=>r.saldo,f:v=>nf(v,0)}],
-   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R,r=>r.flores),0)}</b><span>Flores polinizadas</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.tot),0)}</b><span>Racimos cortados</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.saldo),0)}</b><span>Saldo</span></div><div class="card kpi"><b>${sum(R,r=>r.flores)?nf(sum(R,r=>r.tot)/sum(R,r=>r.flores)*100,1):0} %</b><span>Cortado sobre polinizado</span></div></div>`});cols=x.cols;rows=x.rows}
+   kpis:R=>`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${nf(sum(R,r=>r.flores),0)}</b><span>Flores polinizadas</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.tot),0)}</b><span>Racimos cortados</span></div><div class="card kpi"><b>${nf(sum(R,r=>r.saldo),0)}</b><span>Saldo</span></div><div class="card kpi"><b>${sum(R,r=>r.flores)?nf(sum(R,r=>r.tot)/sum(R,r=>r.flores)*100,1):0} %</b><span>Cortado sobre polinizado</span></div></div>`});cols=x.cols;rows=x.rows;px=x}
  else{const x=tablaDin(out,{key:'polsem',re,rows:P,titulo:'Resumen polinización por semana '+(P.slice(-1)[0]?.fecha||today()).slice(0,4),
    nota:'Semana de polinización (año entre paréntesis). La semana de corte es el promedio de las semanas de corte de esos registros.',
    filtros:[{k:'mes',l:'Mes',o:opMes('mes')},fFecha('fecha','Fecha'),{k:'est',l:'Estado',o:()=>[['FALTANTE','FALTANTE'],['COMPLETO','COMPLETO']]}],
    keys:[{l:'Semana',v:r=>r.sk,ord:(a,b)=>a-b,lbl:x=>`${x%100} (${Math.floor(x/100)})`}],
-   meds:[{l:'Suma de flores polinizadas',v:r=>r.flores,f:v=>nf(v,0)},{l:'Promedio de semana de corte',v:r=>r.semCorte,avg:1,f:v=>nf(v,1)}]});cols=x.cols;rows=x.rows}
- bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>open();$('#exp').onclick=()=>exportar(cols,rows,'Control polinizacion '+TAB[k])}
+   meds:[{l:'Suma de flores polinizadas',v:r=>r.flores,f:v=>nf(v,0)},{l:'Promedio de semana de corte',v:r=>r.semCorte,avg:1,f:v=>nf(v,1)}]});cols=x.cols;rows=x.rows;px=x}
+ bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>open();$('#exp').onclick=()=>exportar(cols,rows,'Control polinizacion '+TAB[k]);$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'polin'),sem:semXL,cols,rows,...px})}
 
 /* ============ MATRIZ DE COSTO DE PRODUCCIÓN PLÁTANO ============ */
 // Réplica del Excel «4. MATRIZ COSTO DE PRODUCCIÓN 2026»: Matriz de costos, Resumen, Cosecha, Resumen cosecha,
@@ -1056,8 +1064,8 @@ const pctF=v=>nf(num(v)*100,1)+' %';
 function vMatPlat(m,f){const k='matpl';TAB[k]=TAB[k]||'mat';const c=CAT(f);const re=()=>vMatPlat(m,f);const T=TAB[k];
  const wc=can('costos',f,true),wp=can('prod',f,true);
  const btn={mat:wc?'<button class="ghost" id="mo">Traer mano de obra</button><button class="pl" id="nuevo">+ Nuevo costo</button>':'',cos:wp?'<button class="pl" id="nuevo">+ Registro de cosecha</button>':'',cin:wp?'<button class="pl" id="nuevo">+ Registro de cintas</button>':'',ven:wp?'<button class="pl" id="nuevo">+ Liquidación de venta</button>':''}[T]||'';
- m.innerHTML=cab(f,'costos',btn+'<button class="ghost" id="exp">Exportar</button>')+tabs([['mat','Matriz de costos'],['res','Resumen'],['cos','Cosecha'],['rcos','Resumen cosecha'],['cin','Cintas'],['rcost','Resumen costos'],['ven','Ventas'],['rven','Resumen ventas'],['caja','Caja chica']],T);
- const out=document.createElement('div');m.append(out);let cols,rows,open;
+ m.innerHTML=cab(f,'costos',btn+'<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>')+tabs([['mat','Matriz de costos'],['res','Resumen'],['cos','Cosecha'],['rcos','Resumen cosecha'],['cin','Cintas'],['rcost','Resumen costos'],['ven','Ventas'],['rven','Resumen ventas'],['caja','Caja chica']],T);
+ const out=document.createElement('div');m.append(out);let cols,rows,open,px;
  const X=L=>L.filter(x=>(x.finca||f)===f).map(r=>({...r,mes:mesDe(r.fecha),sem:semXL(r.fecha),sk:skXL(r.fecha)}))
   .sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||(a.creadoEn||'').localeCompare(b.creadoEn||'')).map((r,i)=>({...r,_n:i+1}));
  const anio=L=>(L.slice(-1)[0]?.fecha||today()).slice(0,4);
@@ -1065,7 +1073,7 @@ function vMatPlat(m,f){const k='matpl';TAB[k]=TAB[k]||'mat';const c=CAT(f);const
  const fMSF=[{k:'mes',l:'Mes',o:opMes('mes')},{k:'sem',l:'Semana',o:opSem('sem','sk')},{k:'fecha',l:'Fecha',o:opVal('fecha',fdate)}];
  const kFL=[{l:'Finca',v:r=>r.sub||'(vacío)'},{l:'Lote',v:r=>r.lote||'(vacío)'}];
  const fFL=[{k:'sub',l:'Finca',o:c.subfincas},{k:'lote',l:'Lote',o:c.lotes}];
- const nCol=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes'},{k:'sem',l:'Sem'}];
+ const nCol=[{k:'_n',l:'N°'},{k:'fecha',l:'Fecha',f:fdate},{k:'mes',l:'Mes',pdf:0},{k:'sem',l:'Sem'}];
  const n0=v=>nf(v,0);
  // registro tipo hoja de Excel: orden por N°, abre en la última página
  const reg=(titulo,key,R,cs,fil,campos,click,grupos)=>{out.innerHTML=`<h2 class="tdin">${esc(titulo)}</h2>`+filtroHTML(key,fil);
@@ -1079,26 +1087,26 @@ function vMatPlat(m,f){const k='matpl';TAB[k]=TAB[k]||'mat';const c=CAT(f);const
  else if(T==='res'){const x=tablaDin(out,{key:'rcpl',re,rows:X(S.costos),titulo:'Resumen de costos plátano - Insuplat S.A',
    filtros:[...fMSF,{k:'sub',l:'Finca',o:opVal('sub')},{k:'lote',l:'Lote',o:opVal('lote')},{k:'tipo',l:'Tipo de costo',o:opVal('tipo')}],
    keys:[{l:'Etapa del cultivo',v:r=>r.etapa||'(vacío)'},{l:'Actividad principal',v:r=>r.actPrincipal||'(vacío)'}],
-   meds:[{l:'Suma de cantidad',v:r=>r.cant},{l:'Suma de valor',v:r=>r.valor,f:money},{l:'Suma de total',v:r=>r.total,f:money}]});cols=x.cols;rows=x.rows}
+   meds:[{l:'Suma de cantidad',v:r=>r.cant},{l:'Suma de valor',v:r=>r.valor,f:money},{l:'Suma de total',v:r=>r.total,f:money}]});cols=x.cols;rows=x.rows;px=x}
  else if(T==='cos'){const defs=[...base,{k:'racimos',l:'N.º racimos',t:'num',req:1},{k:'cajas',l:'N.º cajas',t:'num',req:1},{k:'lb',l:'Peso total (Lb)',t:'num'},
    ...CALS.flatMap(([q,l])=>[{k:'cajas_'+q,l:'N° cajas '+l,t:'num'},{k:'lb_'+q,l:'Peso (Lb) '+l,t:'num'}]),
    {k:'_t',l:'Cálculo',t:'calc',w:'w2',fmt:o=>{const z=cosCalc(o);return 'Racimo/caja '+nf(z.rc)+' · Área '+nf(z.area,4)+' has · Diferencia de cajas '+nf(z.dCaj,0)+' · de libras '+nf(z.dLb,0)}}];
   open=wp?crud({tabla:'cosecha',finca:f,mod:'prod',titulo:'Cosecha de plátano',defs,re}):null;
   const R=X(S.cosecha).map(r=>{const d=pd(r.fecha);return {...r,...cosCalc(r),dia:d?d.toLocaleDateString('es',{weekday:'long'}):''}});
   reg('Registro de cosecha de plátano - Insuplat S.A','cospl',R,[...nCol,{k:'dia',l:'Día'},{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'racimos',l:'N.º racimos',n:1,s:1,f:n0},{k:'cajas',l:'N.º cajas',n:1,s:1,f:n0},{k:'lb',l:'Peso total (Lb)',n:1,s:1,f:n0},{k:'rc',l:'Racimo / caja',n:1},{k:'pct',l:'%',n:1,f:pctF},{k:'area',l:'Área (Has)',n:1,s:1,f:v=>nf(v,4)},
-   ...CALS.flatMap(([q,l])=>[{k:'rac_'+q,l:'N° rac '+l,n:1,s:1,f:n0},{k:'cajas_'+q,l:'N° cajas '+l,n:1,s:1,f:n0},{k:'lb_'+q,l:'Peso (Lb)',n:1,s:1,f:n0},{k:'pct_'+q,l:'%',n:1,f:pctF}]),
-   {k:'dRac',l:'Rac',n:1,s:1,f:n0},{k:'dCaj',l:'Cajas',n:1,s:1,f:n0},{k:'dLb',l:'Lb',n:1,s:1,f:n0},{k:'dPct',l:'%',n:1,f:pctF}],fFL,['sub','lote'],open,
+   ...CALS.flatMap(([q,l])=>[{k:'rac_'+q,l:'N° rac '+l,n:1,s:1,f:n0},{k:'cajas_'+q,l:'N° cajas '+l,n:1,s:1,f:n0},{k:'lb_'+q,l:'Peso (Lb)',pl:'Lb '+l,n:1,s:1,f:n0},{k:'pct_'+q,l:'%',pdf:0,n:1,f:pctF}]),
+   {k:'dRac',l:'Rac',pl:'Dif. racimos',n:1,s:1,f:n0},{k:'dCaj',l:'Cajas',pl:'Dif. cajas',n:1,s:1,f:n0},{k:'dLb',l:'Lb',pl:'Dif. Lb',n:1,s:1,f:n0},{k:'dPct',l:'%',pdf:0,n:1,f:pctF}],fFL,['sub','lote'],open,
    [[13,'COSECHA','gv'],...CALS.map(([q,l],i)=>[4,l.toUpperCase(),i%2?'gv':'gp']),[4,'CONTROL (debe dar 0)','']])}
  else if(T==='rcos'){const R=X(S.cosecha).map(r=>({...r,...cosCalc(r)}));const a=document.createElement('div'),b=document.createElement('div');b.style.marginTop='26px';out.append(a,b);
   const x=tablaDin(a,{key:'rcos1',re,rows:R,titulo:'Resumen de cosecha Insuplat '+anio(R)+' · Producción general',filtros:fMSF,keys:kFL,
    meds:[{l:'Suma de N.º racimos',v:r=>r.racimos,f:n0},{l:'Suma de N.º cajas',v:r=>r.cajas,f:n0},{l:'Suma de peso total (Lb)',v:r=>r.lb,f:n0},{l:'Promedio de racimo / caja',v:r=>r.rc,avg:1},{l:'Suma de área (Has)',v:r=>r.area}]});
-  tablaDin(b,{key:'rcos2',re,rows:R,titulo:'Producción por cajas',filtros:fMSF,keys:kFL,meds:CALS.map(([q,l])=>({l:'Suma de N° cajas '+l,v:r=>r['cajas_'+q],f:n0}))});cols=x.cols;rows=x.rows}
+  const x2=tablaDin(b,{key:'rcos2',re,rows:R,titulo:'Producción por cajas',filtros:fMSF,keys:kFL,meds:CALS.map(([q,l])=>({l:'Suma de N° cajas '+l,v:r=>r['cajas_'+q],f:n0}))});cols=x.cols;rows=x.rows;px={base:x.base,arma:L=>[{titulo:'Producción general',...x.arma(L)[0]},{titulo:'Producción por cajas',...x2.arma(L.filter(r=>x2.base.includes(r)))[0]}]}}
  else if(T==='cin'){const defs=[...base,{k:'color',l:'Color de cinta',t:'sel',o:c.cintas,req:1},{k:'racimos',l:'N° racimos',t:'num',req:1}];
   open=wp?crud({tabla:'cintas',finca:f,mod:'prod',titulo:'Cosecha por color de cinta',defs,re}):null;const R=X(S.cintas);
   reg('Resumen de cosecha por color de cinta','cinpl',R,[...nCol,{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'color',l:'Color cinta'},{k:'racimos',l:'N° racimos',n:1,s:1,f:n0}],[...fFL,{k:'color',l:'Cinta',o:c.cintas}],['sub','lote','color'],open);
   const g=document.createElement('div');g.style.marginTop='26px';out.append(g);
-  tablaDin(g,{key:'cinpv',re,rows:R,titulo:'Racimos por finca, lote y color de cinta',filtros:fMSF,keys:[...kFL,{l:'Color cinta',v:r=>r.color||'(vacío)'}],meds:[{l:'Suma de N° racimos',v:r=>r.racimos,f:n0}]})}
- else if(T==='rcost'){out.innerHTML='<h2 class="tdin">Resumen de costos plátano - Insuplat S.A</h2>'+filtroHTML('rcost',[]);bindFiltro(out,'rcost',re);
+  const x2=tablaDin(g,{key:'cinpv',re,rows:R,titulo:'Racimos por finca, lote y color de cinta',filtros:fMSF,keys:[...kFL,{l:'Color cinta',v:r=>r.color||'(vacío)'}],meds:[{l:'Suma de N° racimos',v:r=>r.racimos,f:n0}]});px={base:rows,arma:L=>[{cols,rows:L},{titulo:'Racimos por finca, lote y color de cinta',...x2.arma(L)[0]}]}}
+ else if(T==='rcost'){px={base:null,arma:()=>[{cols,rows}]};out.innerHTML='<h2 class="tdin">Resumen de costos plátano - Insuplat S.A</h2>'+filtroHTML('rcost',[]);bindFiltro(out,'rcost',re);
   const C=aplicaFiltro(S.costos.filter(x=>x.finca===f),'rcost'),H=aplicaFiltro(S.cosecha.filter(x=>(x.finca||f)===f),'rcost');
   rows=S.lotes.filter(l=>l.finca===f).sort((a,b)=>(a.sub||'').localeCompare(b.sub||'')||String(a.lote).localeCompare(String(b.lote),'es',{numeric:true})).map(l=>{
    const hs=H.filter(h=>h.lote===l.lote&&(!h.sub||!l.sub||h.sub===l.sub)),pc=sum(hs,h=>h.racimos),cj=sum(hs,h=>h.cajas),lb=sum(hs,h=>h.lb),ct=sum(C.filter(x=>x.lote===l.lote&&(!x.sub||!l.sub||x.sub===l.sub)),x=>x.total),pl=num(l.plantas),has=num(l.has),dd=densPl(l.sub);
@@ -1114,10 +1122,10 @@ function vMatPlat(m,f){const k='matpl';TAB[k]=TAB[k]||'mat';const c=CAT(f);const
   reg('Reporte de liquidación de cajas '+anio(S.ventas_pl),'venpl',X(S.ventas_pl),[...nCol.slice(0,3),{k:'sem',l:'Semana'},{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'tipo',l:'Tipo'},{k:'cajas',l:'N° cajas',n:1,s:1,f:n0},{k:'precio',l:'Precio',n:1,f:money},{l:'Subtotal',v:ventaSub,n:1,s:1,f:money},{l:'Retención',v:ventaRet,n:1,s:1,f:money},{k:'gastos',l:'Gastos',n:1,s:1,f:money},{l:'Total',v:ventaTot,n:1,s:1,f:money}],
    [...fFL,{k:'tipo',l:'Tipo',o:c.calidades}],['sub','lote','tipo'],open)}
  else if(T==='rven'){const R=X(S.ventas_pl);const x=tablaDin(out,{key:'rvenpl',re,rows:R,titulo:'Resumen de ventas '+anio(R),filtros:fMSF,keys:[...kFL,{l:'Tipo',v:r=>r.tipo||'(vacío)'}],
-   meds:[{l:'Suma de N° cajas',v:r=>r.cajas,f:n0},{l:'Promedio de precio',v:r=>r.precio,avg:1,f:money},{l:'Suma de subtotal',v:ventaSub,f:money},{l:'Suma de retención',v:ventaRet,f:money},{l:'Suma de gastos',v:r=>r.gastos,f:money},{l:'Suma de total',v:ventaTot,f:money}]});cols=x.cols;rows=x.rows}
- else{const x=cajaChica(out,f,re);cols=x.cols;rows=x.rows}
+   meds:[{l:'Suma de N° cajas',v:r=>r.cajas,f:n0},{l:'Promedio de precio',v:r=>r.precio,avg:1,f:money},{l:'Suma de subtotal',v:ventaSub,f:money},{l:'Suma de retención',v:ventaRet,f:money},{l:'Suma de gastos',v:r=>r.gastos,f:money},{l:'Suma de total',v:ventaTot,f:money}]});cols=x.cols;rows=x.rows;px=x}
+ else{const x=cajaChica(out,f,re);cols=x.cols;rows=x.rows;px=x}
  bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n&&open)n.onclick=()=>open();const mo=$('#mo');if(mo)mo.onclick=()=>traerMO(f,re);
- $('#exp').onclick=()=>exportar(cols,rows,'Matriz platano '+T)}
+ $('#exp').onclick=()=>exportar(cols,rows,'Matriz platano '+T);$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'costos'),sem:semXL,cols,rows,...px})}
 
 /* ============ COSTOS ============ */
 function etapaDe(f,act){const c=CAT(f);const nro=(act.match(/^(\d+)\./)||[])[1];
@@ -1130,25 +1138,25 @@ function costoForm(f,re){const c=CAT(f);
  const defs=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'sub',l:'Finca',t:'sel',o:c.subfincas},{k:'lote',l:'Lote',t:'sel',o:c.lotes},{k:'etapa',l:'Etapa del cultivo',t:'sel',o:c.etapas,req:1},{k:'actPrincipal',l:'Actividad principal',t:'sel',o:c.actPrincipales,w:'w2'},{k:'clasif',l:'Clasificación',t:'sel',o:c.clasificaciones},{k:'tipo',l:'Tipo de costo',t:'sel',o:c.tiposCosto,req:1},{k:'detalle',l:'Detalle',w:'w2',req:1},{k:'cant',l:'Cantidad',t:'num'},{k:'unidad',l:'Unidad',t:'sel',o:c.unidadesCosto},{k:'valor',l:'Valor unitario $',t:'num'},{k:'_t',l:'Total $',t:'calc',fmt:o=>money(o.cant*o.valor)},{k:'responsable',l:'Responsable',t:'sel',o:c.responsablesCosto},{k:'formaPago',l:'Forma de pago',t:'sel',o:c.formasPago},{k:'proveedor',l:'Proveedor / trabajador',t:'dl',o:uniq([...c.proveedores,...S.costos.filter(x=>x.finca===f).map(x=>x.proveedor)]).slice(0,300),w:'w2'},{k:'comprobante',l:'Comprobante'}];
  return crud({tabla:'costos',finca:f,mod:'costos',titulo:'Costo de producción',defs,re,nuevo:{sub:c.subfincas[0],clasif:'1. Costo Directo',cant:1,formaPago:'Transferencia'},calc:o=>({...o,total:r2(o.cant*o.valor)})})}
 function vCostos(m,f){if(f==='platano')return vMatPlat(m,f);const k='cost'+f;TAB[k]=TAB[k]||'mat';const c=CAT(f);const re=()=>vCostos(m,f);const w=can('costos',f,true);
- m.innerHTML=cab(f,'costos',`${w?`<button class="ghost" id="mo">Traer mano de obra</button><button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nuevo costo</button>`:''}<button class="ghost" id="exp">Exportar</button>`)+tabs([['mat','Matriz de costos'],['eta','Por etapa y actividad'],['tip','Por tipo de costo'],['lot','Costo por lote']],TAB[k]);
+ m.innerHTML=cab(f,'costos',`${w?`<button class="ghost" id="mo">Traer mano de obra</button><button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nuevo costo</button>`:''}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+tabs([['mat','Matriz de costos'],['eta','Por etapa y actividad'],['tip','Por tipo de costo'],['lot','Costo por lote']],TAB[k]);
  const open=costoForm(f,re);
- const K=S.costos.filter(x=>x.finca===f);const out=document.createElement('div');m.append(out);let cols,rows;
+ const K=S.costos.filter(x=>x.finca===f);const out=document.createElement('div');m.append(out);let cols,rows,px;
  const fil=[{k:'lote',l:'Lote',o:c.lotes},{k:'etapa',l:'Etapa',o:c.etapas},{k:'tipo',l:'Tipo de costo',o:c.tiposCosto}];
  if(TAB[k]==='mat'){cols=[{k:'fecha',l:'Fecha',f:fdate},{l:'Sem',v:r=>isoWeek(r.fecha)},{l:'Lote',v:loteCosto},{k:'etapa',l:'Etapa'},{k:'actPrincipal',l:'Actividad principal'},{k:'tipo',l:'Tipo de costo'},{k:'detalle',l:'Detalle'},{k:'cant',l:'Cant.',n:1},{k:'unidad',l:'Unidad'},{k:'valor',l:'Valor',n:1,f:money},{k:'total',l:'Total',n:1,s:1,f:money},{k:'proveedor',l:'Proveedor'},{k:'formaPago',l:'Pago'}];
-  const L=lista(out,{key:k,rows:K,cols,click:open,filtros:fil,campos:['lote','etapa','tipo']});L.bind(re);rows=L.R}
- else{out.innerHTML=filtroHTML(k,fil);const R=aplicaFiltro(K,k,['lote','etapa','tipo']);const d=document.createElement('div');out.append(d);bindFiltro(out,k,re);const tot=sum(R,x=>x.total);
-  if(TAB[k]==='eta'){rows=pivot(R,x=>x.etapa+' › '+x.actPrincipal,{t:x=>x.total}).sort((a,b)=>a.k.localeCompare(b.k,'es',{numeric:true}));cols=[{k:'k',l:'Etapa › actividad principal'},{k:'n',l:'Registros',n:1,s:1},{k:'t',l:'Total',n:1,s:1,f:money},{l:'%',v:r=>tot?r.t/tot*100:0,n:1,f:v=>nf(v,1)+' %'}];
+  const L=lista(out,{key:k,rows:K,cols,click:open,filtros:fil,campos:['lote','etapa','tipo']});L.bind(re);rows=L.R;px={base:porDia(rows)}}
+ else{out.innerHTML=filtroHTML(k,fil);const R=aplicaFiltro(K,k,['lote','etapa','tipo']);const d=document.createElement('div');out.append(d);bindFiltro(out,k,re);const tot=sum(R,x=>x.total);const pvK=(L,k)=>pivot(L,k,{t:x=>x.total}).sort((a,b)=>a.k.localeCompare(b.k,'es',{numeric:true})),conPct=(L,rs)=>{const t=sum(L,x=>x.total);return [{cols:[...cols.slice(0,-1),{l:'%',n:1,v:r=>t?r.t/t*100:0,f:v=>nf(v,1)+' %'}],rows:rs}]};
+  if(TAB[k]==='eta'){rows=pvK(R,x=>x.etapa+' › '+x.actPrincipal);px={base:R,arma:L=>conPct(L,pvK(L,x=>x.etapa+' › '+x.actPrincipal))};cols=[{k:'k',l:'Etapa › actividad principal'},{k:'n',l:'Registros',n:1,s:1},{k:'t',l:'Total',n:1,s:1,f:money},{l:'%',v:r=>tot?r.t/tot*100:0,n:1,f:v=>nf(v,1)+' %'}];
    d.innerHTML=`<div class="grid g2"><div>${tabla(cols,rows)}</div><div class="card"><h3>Costo por etapa</h3>${barras(pivot(R,x=>x.etapa,{t:x=>x.total}).sort((a,b)=>a.k.localeCompare(b.k,'es',{numeric:true})).map(x=>({l:x.k,v:x.t,f:money})),f==='platano'?'y':'')}</div></div>`}
-  else if(TAB[k]==='tip'){rows=pivot(R,x=>x.tipo,{t:x=>x.total}).sort((a,b)=>a.k.localeCompare(b.k,'es',{numeric:true}));cols=[{k:'k',l:'Tipo de costo'},{k:'n',l:'Registros',n:1,s:1},{k:'t',l:'Total',n:1,s:1,f:money},{l:'%',v:r=>tot?r.t/tot*100:0,n:1,f:v=>nf(v,1)+' %'}];
+  else if(TAB[k]==='tip'){rows=pvK(R,x=>x.tipo);px={base:R,arma:L=>conPct(L,pvK(L,x=>x.tipo))};cols=[{k:'k',l:'Tipo de costo'},{k:'n',l:'Registros',n:1,s:1},{k:'t',l:'Total',n:1,s:1,f:money},{l:'%',v:r=>tot?r.t/tot*100:0,n:1,f:v=>nf(v,1)+' %'}];
    const cl=pivot(R,x=>x.clasif,{t:x=>x.total});d.innerHTML=`<div class="grid g2"><div>${tabla(cols,rows)}</div><div class="card"><h3>Directo vs indirecto</h3>${barras(cl.map(x=>({l:x.k,v:x.t,f:money})),f==='platano'?'y':'')}</div></div>`}
-  else{const LT=S.lotes.filter(l=>l.finca===f);
+  else{px={base:null,arma:()=>[{cols,rows}]};const LT=S.lotes.filter(l=>l.finca===f);
    if(f==='platano'){const H=aplicaFiltro(S.cosecha,k,[]);rows=LT.map(l=>{const ct=sum(R.filter(x=>x.lote===l.lote),x=>x.total),hs=H.filter(h=>h.lote===l.lote),cj=sum(hs,cosTot('cajas')),lb=sum(hs,cosTot('lb'));return {id:l.id,sub:l.sub,lote:l.lote,plantas:l.plantas,has:l.has,cj,lb,ct}});
     cols=[{k:'sub',l:'Finca'},{k:'lote',l:'Lote'},{k:'plantas',l:'N° plantas',n:1,s:1},{k:'has',l:'Has',n:1,s:1},{k:'cj',l:'Cajas cosechadas',n:1,s:1},{k:'lb',l:'Libras',n:1,s:1},{k:'ct',l:'Costo total',n:1,s:1,f:money},{l:'Costo/ha',v:r=>r.has?r.ct/r.has:0,n:1,f:money},{l:'Costo/planta',v:r=>r.plantas?r.ct/r.plantas:0,n:1,f:money},{l:'Costo/caja',v:r=>r.cj?r.ct/r.cj:0,n:1,f:money},{l:'Costo/lb',v:r=>r.lb?r.ct/r.lb:0,n:1,f:money}]}
    else{const P=aplicaFiltro(S.prod_palma,k,[]);rows=LT.map(l=>{const ct=sum(R.filter(x=>String(x.lote)===l.lote),x=>x.total),t=sum(P.filter(p=>p.lote==='Lote '+l.lote),p=>p.kg)/1000;return {id:l.id,lote:l.lote,plantas:l.plantas,has:l.has,t,ct,ing:sum(P.filter(p=>p.lote==='Lote '+l.lote),p=>pp(p).fact)}});
     cols=[{k:'lote',l:'Lote'},{k:'plantas',l:'N° plantas',n:1,s:1},{k:'has',l:'Has',n:1,s:1},{k:'t',l:'Toneladas',n:1,s:1},{k:'ct',l:'Costo total',n:1,s:1,f:money},{k:'ing',l:'Valor producción',n:1,s:1,f:money},{l:'Costo/t',v:r=>r.t?r.ct/r.t:0,n:1,f:money},{l:'Costo/ha',v:r=>r.has?r.ct/r.has:0,n:1,f:money},{l:'Margen',v:r=>r.ing-r.ct,n:1,s:1,f:money}]}
    d.innerHTML=`<p class="mute small">Toque un lote para editar su número de plantas y hectáreas.${R.some(x=>!x.lote)?' Hay costos sin lote asignado que no se reparten aquí.':''}</p>`+tabla(cols,rows,{click:w?1:0});
    bindTabla(d,id=>{const l=S.lotes.find(x=>x.id===id);const ds=[{k:'plantas',l:'N° plantas',t:'num'},{k:'has',l:'Hectáreas',t:'num'}];modal('Lote '+l.lote,`<div class="fgrid">${ds.map(x=>F(x,l[x.k])).join('')}</div>`,[{l:'Guardar',c:'pri',f:async()=>{await DB.upd('lotes',id,leer(dlg,ds));re()}}])},()=>{})}}
- bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>open();const mo=$('#mo');if(mo)mo.onclick=()=>traerMO(f,re);$('#exp').onclick=()=>exportar(cols,rows,'Costos '+FINCAS[f].n)}
+ bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>open();const mo=$('#mo');if(mo)mo.onclick=()=>traerMO(f,re);$('#exp').onclick=()=>exportar(cols,rows,'Costos '+FINCAS[f].n);$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'costos'),cols,rows,...px})}
 
 /* ============ INVENTARIO / BODEGA ============ */
 const r4=v=>Math.round(num(v)*1e4)/1e4;
@@ -1178,7 +1186,7 @@ function vInv(m,f){const k='inv'+f;const re=()=>vInv(m,f);const g=CAT('general')
  const sinDesc=enPares(S.actividades.filter(a=>a.finca===f&&a.creadoPor!=='Histórico Excel'&&matsDe(a).some(x=>num(x.cantMat)>0&&!(a.consumos||[]).some(c=>normM(c.material)===normM(x.material)))));
  const bajo=p=>p.reg&&p.minimo>0&&p.sF<p.minimo; // el maestro es compartido: solo avisa de lo registrado en esta bodega
  const low=rows.filter(bajo);
- m.innerHTML=cab(f,'inv',`${w?'<button class="ghost" id="np">+ Producto</button>':''}<button class="ghost" id="exp">Exportar</button>`)+
+ m.innerHTML=cab(f,'inv',`${w?'<button class="ghost" id="np">+ Producto</button>':''}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+
  `<p class="mute" style="margin-top:-6px">Maestro de inventario compartido por ambas fincas (códigos BGN). Aquí se ve el stock de <b>${esc(B)}</b> y de la Bodega general.</p>
  <div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${rows.filter(p=>p.sF>0).length}</b><span>Productos con stock en ${esc(B)}</span></div><div class="card kpi"><b>${rows.length}</b><span>Productos en el maestro</span></div><div class="card kpi"><b style="color:${low.length?'var(--warn)':'inherit'}">${low.length}</b><span>Bajo el stock mínimo</span></div><div class="card kpi"><b style="color:${agot.length?'var(--warn)':'inherit'}">${agot.length}</b><span>Agotados (en 0)</span></div><div class="card kpi"><b style="color:${neg.length?'var(--warn)':'inherit'}">${neg.length}</b><span>En negativo (falta compra o conteo)</span></div></div>
  ${sinDesc.length?`<details class="note"><summary><b>${sinDesc.length} actividad(es) con material sin descontar</b></summary><p>El material no estaba en el inventario cuando se registró. Cree el producto o registre su compra; luego abra la actividad y pulse Guardar para que se descuente.</p><div id="sd">${tabla([{k:'fecha',l:'Fecha',f:fdate},{k:'lote',l:'Lote'},{k:'trabajador',l:'Trabajador'},{k:'actividad',l:'Actividad'},{l:'Material',v:a=>matsDe(a).map(x=>nf(x.cantMat)+' '+x.material).join(' + ')}],sinDesc.slice(0,100),{click:1,foot:false})}</div></details>`:''}
@@ -1186,7 +1194,7 @@ function vInv(m,f){const k='inv'+f;const re=()=>vInv(m,f);const g=CAT('general')
  const fl=FIL[k],q=(fl.q||'').toLowerCase();const R=rows.filter(p=>(!fl.cat||p.categoria===fl.cat)&&(fl.ver==='Todos'||(fl.ver==='Registrados en bodega'?(p.reg||p.sG):fl.ver==='Agotados'?p.reg&&p.sF===0:fl.ver==='Con stock'?(p.sF||p.sG):fl.ver==='En negativo'?p.sF<0:fl.ver==='Sin precio'?!num(p.precio):bajo(p)))&&(!q||(p.codigo+p.producto+p.descripcion+(p.alias||'')).toLowerCase().includes(q))).sort((a,b)=>a.codigo.localeCompare(b.codigo));
  const cols=[{k:'codigo',l:'Código'},{k:'categoria',l:'Categoría'},{k:'descripcion',l:'Producto'},{k:'unidad',l:'Unidad'},{k:'precio',l:'Precio',n:1,exacto:1,v:r=>num(r.precio)||'',h:r=>num(r.precio)?precio4(r.precio):'<span class="mute">Falta</span>'},{k:'ent',l:'Entró',n:1},{k:'usa',l:'Salió',n:1},{k:'sF',l:'Stock',n:1,h:r=>`<b${r.sF<0||(r.reg&&!r.sF)?' style="color:var(--warn)"':''}>${nf(r.sF)}</b>`},{k:'sG',l:'Bodega general',n:1},{k:'minimo',l:'Mínimo',n:1},{l:'Alerta',h:r=>r.sF<0?'<span class="st s-Observado">Falta stock</span>':r.reg&&r.sF===0?'<span class="st s-Observado">Agotado</span>':bajo(r)?'<span class="st s-Observado">Reponer</span>':''},{k:'estado',l:'Estado'}];
  $('#out').innerHTML=tabla(cols,R,{click:1,foot:false,page:fl.page||0});bindTabla($('#out'),id=>formProducto(id,re),p=>{fl.page=p;re()});const sd=$('#sd');if(sd)bindTabla(sd,id=>formAct(f,id,re),()=>{});
- m.querySelectorAll('[data-g]').forEach(e=>e.onchange=()=>{fl[e.dataset.g]=e.value;fl.page=0;re()});const np=$('#np');if(np)np.onclick=()=>formProducto(null,re);$('#exp').onclick=()=>exportar(cols,R,'Inventario '+B)}
+ m.querySelectorAll('[data-g]').forEach(e=>e.onchange=()=>{fl[e.dataset.g]=e.value;fl.page=0;re()});const np=$('#np');if(np)np.onclick=()=>formProducto(null,re);$('#exp').onclick=()=>exportar(cols,R,'Inventario '+B);$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:'Inventario · '+B,cols,base:R.map(({fecha,lote,proveedor,...p})=>p),tab:'',lineas:['Stock al '+fdate(today())]})}
 function itemsHTML(items,conPrecio,extra=[]){const P=prods().filter(p=>p.estado!=='Inactivo');return `<datalist id="dlp">${P.map(p=>`<option value="${esc(prodLbl(p))}">`).join('')}${extra.map(m=>`<option value="${esc(m)}">`).join('')}</datalist><datalist id="dlu">${opts(CAT('general').unidades)}</datalist><div class="scroll"><table id="its"><thead><tr><th>Producto (código · descripción)</th><th class="n">Cantidad</th><th>Unidad</th>${conPrecio?'<th class="n">Precio unit.</th><th class="n">Subtotal</th>':''}<th></th></tr></thead><tbody>${items.map(it=>itemRow(it,conPrecio)).join('')}</tbody></table></div><button class="sm ghost" id="addit" style="margin-top:8px">+ Agregar producto</button>`}
 const itemRow=(it,cp)=>`<tr><td style="min-width:210px"><input list="dlp" data-i="p" value="${esc(it.p||'')}"></td><td style="min-width:120px"><input type="number" step="any" min="0" data-i="q" value="${esc(it.q??'')}"></td><td style="min-width:115px"><input list="dlu" data-i="u" value="${esc(it.u||'')}"></td>${cp?`<td style="width:120px"><input type="number" step="any" data-i="pr" value="${esc(it.pr??'')}"></td><td class="n" data-i="st"></td>`:''}<td><button class="sm del" data-rm>✕</button></td></tr>`;
 function bindItems(cp,onCh){const tb=$('#its tbody');const wire=()=>{tb.querySelectorAll('tr').forEach(tr=>{const pi=tr.querySelector('[data-i=p]');const fija=()=>{const p=prodPorNombre(pi.value),u=tr.querySelector('[data-i=u]');if(p)u.value=p.unidad;u.readOnly=!!p;u.title=p?'Unidad del inventario':'';return p};fija();pi.onchange=()=>{const p=fija();if(p)pi.value=prodLbl(p);onCh&&onCh()};tr.querySelectorAll('input').forEach(i=>i.oninput=()=>onCh&&onCh());tr.querySelector('[data-rm]').onclick=()=>{tr.remove();onCh&&onCh()}})};
@@ -1208,17 +1216,18 @@ function formMov(f,tipo,re,ver){const g=CAT('general'),B=FINCAS[f].bodega;const 
    if(hay){toast(hay.producto+' tiene '+nf(stock(hay.codigo,o.bodega))+' en '+o.bodega+': un ingreso en 0 no lo cambia. Para dejarlo en 0 use «Conteo de bodega» en Inventario.');return false}}
   const grupo=uid();await DB.addMany('movs',its.map(i=>({tipo,fecha:o.fecha,codigo:i.codigo,producto:i.producto,bodega:o.bodega,ndoc:o.ndoc,nEgreso:ing?'':o.ndoc,tercero:o.tercero,cant:i.q,unidad:i.u,responsable:o.responsable,motivo:o.motivo,obs:o.obs,finca:f,grupo})));toast(tipo+' guardado');re()}}]);bindItems(false)}
 function vBodega(m,f){const k='bod'+f;TAB[k]=TAB[k]||'Ingreso';const re=()=>vBodega(m,f);const B=FINCAS[f].bodega,g=CAT('general');const w=can('bodega',f,true);
- m.innerHTML=cab(f,'bodega',`${w&&TAB[k]!=='fmt'?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ ${TAB[k]==='Ingreso'?'Ingreso':'Egreso'}</button>`:''}<button class="ghost" id="exp">Exportar</button>`)+tabs([['Ingreso','Ingresos'],['Egreso','Egresos'],['fmt','Formato de egreso']],TAB[k]);
- const out=document.createElement('div');m.append(out);let cols,rows;
+ m.innerHTML=cab(f,'bodega',`${w&&TAB[k]!=='fmt'?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ ${TAB[k]==='Ingreso'?'Ingreso':'Egreso'}</button>`:''}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+tabs([['Ingreso','Ingresos'],['Egreso','Egresos'],['fmt','Formato de egreso']],TAB[k]);
+ const out=document.createElement('div');m.append(out);let cols,rows,px;
  if(TAB[k]==='fmt'){const E=pivot(S.movs.filter(x=>x.tipo==='Egreso'&&x.nEgreso),x=>x.nEgreso,{}).map(x=>x.k).sort().reverse();FIL[k+'f']=FIL[k+'f']||E[0]||'';const sel=FIL[k+'f'];const L=S.movs.filter(x=>x.tipo==='Egreso'&&x.nEgreso===sel);const h=L[0]||{};cols=[];rows=[];
+  px={titulo:'Egreso de bodega N° '+sel,tab:'',filt:[],firmas:1,nomFirmas:['Despachado por','Recibí conforme'],base:null,lineas:L.length?[`Fecha: ${fdate(h.fecha)} · Bodega: ${h.bodega||''} · Entregado a / destino: ${h.tercero||''}`,`Motivo: ${h.motivo||''} · Solicitado por: ${h.responsable||''} · Finca: ${FINCAS[h.finca]?.n||''}`,...(h.obs?['Observaciones: '+h.obs]:[])]:[],arma:()=>L.length?[{foot:false,cols:[{k:'_i',l:'N°'},{k:'codigo',l:'Código'},{k:'producto',l:'Descripción'},{k:'cant',l:'Cantidad',n:1},{k:'unidad',l:'Unidad'}],rows:L.map((x,i)=>({...x,_i:i+1}))}]:[]};
   out.innerHTML=`<div class="filters noprint"><label>N° de egreso<select id="fe">${opts(E,sel)}</select></label><button class="ghost" id="imp">Imprimir</button></div>${L.length?`<div class="card" style="max-width:820px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">EGRESO DE BODEGA</h2><b>N° ${esc(sel)}</b></div><p class="small mute">Importadora y Exportadora Insuplat</p>
   <div class="grid g2 small" style="margin:10px 0"><div>Fecha: <b>${fdate(h.fecha)}</b> · ${esc(diaDe(h.fecha))} · semana ${isoWeek(h.fecha)}</div><div>Bodega: <b>${esc(h.bodega)}</b></div><div>Entregado a / destino: <b>${esc(h.tercero)}</b></div><div>Motivo: <b>${esc(h.motivo)}</b></div><div>Solicitado por: <b>${esc(h.responsable)}</b></div><div>Finca: <b>${esc(FINCAS[h.finca]?.n||'')}</b></div></div>
   <table><thead><tr><th>N°</th><th>Código</th><th>Descripción</th><th class="n">Cantidad</th><th>Unidad</th></tr></thead><tbody>${L.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.codigo)}</td><td>${esc(x.producto)}</td><td class="n">${nf(x.cant)}</td><td>${esc(x.unidad)}</td></tr>`).join('')}</tbody></table>
   <p class="small">Observaciones: ${esc(h.obs)}</p><div class="grid g2" style="margin-top:50px;text-align:center"><div style="border-top:1px solid var(--ink);padding-top:6px">Despachado por</div><div style="border-top:1px solid var(--ink);padding-top:6px">Recibí conforme</div></div></div>`:'<div class="empty card">Aún no hay egresos registrados.</div>'}`;
   const fe=$('#fe');if(fe)fe.onchange=e=>{FIL[k+'f']=e.target.value;re()};$('#imp').onclick=()=>{try{window.print()}catch(e){}}}
  else{const T=TAB[k];const M=S.movs.filter(x=>x.tipo===T);cols=[{k:'fecha',l:'Fecha',f:fdate},{l:'Sem',v:r=>isoWeek(r.fecha)},...(T==='Egreso'?[{k:'nEgreso',l:'N° egreso'}]:[{k:'ndoc',l:'Documento'}]),{k:'codigo',l:'Código'},{k:'producto',l:'Producto'},{k:'bodega',l:'Bodega'},{k:'cant',l:'Cantidad',n:1},{k:'unidad',l:'Unidad'},{k:'tercero',l:T==='Ingreso'?'Proveedor':'Destino'},{k:'motivo',l:'Motivo'},{k:'responsable',l:'Responsable'},{k:'obs',l:'Obs.'}];
-  FIL[k+T]=FIL[k+T]||{desde:'',hasta:'',q:'',bodega:B};const L=lista(out,{key:k+T,rows:M,cols,click:id=>formMov(f,T,re,S.movs.find(x=>x.id===id)),filtros:[{k:'bodega',l:'Bodega',o:g.bodegas},{k:'motivo',l:'Motivo',o:T==='Ingreso'?g.motivosIngreso:g.motivosEgreso}],campos:['bodega','motivo']});L.bind(re);rows=L.R}
- bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>formMov(f,TAB[k],re);$('#exp').onclick=()=>exportar(cols,rows,'Bodega '+TAB[k])}
+  FIL[k+T]=FIL[k+T]||{desde:'',hasta:'',q:'',bodega:B};const L=lista(out,{key:k+T,rows:M,cols,click:id=>formMov(f,T,re,S.movs.find(x=>x.id===id)),filtros:[{k:'bodega',l:'Bodega',o:g.bodegas},{k:'motivo',l:'Motivo',o:T==='Ingreso'?g.motivosIngreso:g.motivosEgreso}],campos:['bodega','motivo']});L.bind(re);rows=L.R;px={base:porDia(rows)}}
+ bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>formMov(f,TAB[k],re);$('#exp').onclick=()=>exportar(cols,rows,'Bodega '+TAB[k]);$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'bodega'),cols,rows,...px})}
 
 /* ============ COMPRAS ============ */
 const compraTot=c=>{const s=sum(c.items||[],i=>i.q*i.pr);return {sub:s,iva:s*num(c.ivaPct)/100,tot:s*(1+num(c.ivaPct)/100)}};
@@ -1261,15 +1270,111 @@ function formCompra(f,id,re){const c=CAT(f),r=id?S.compras.find(x=>x.id===id):{f
  bindItems(true,up);const iv=$('#f_ivaPct');let ivaMano=!!id;iv.oninput=()=>{ivaMano=true;up()};$('#f_tipoCosto').addEventListener('change',e=>{if(!ivaMano){iv.value=ivaDe(e.target.value);up()}});$('#aB').onchange=up}
 function vCompras(m,f){const k='comp'+f;TAB[k]=TAB[k]||'all';const re=()=>vCompras(m,f);const w=can('compras',f,true);
  const C=S.compras.filter(x=>x.finca===f).map(x=>({...x,...compraTot(x)}));
- m.innerHTML=cab(f,'compras',`${w?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nueva compra</button>`:''}<button class="ghost" id="exp">Exportar</button>`)+
+ m.innerHTML=cab(f,'compras',`${w?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nueva compra</button>`:''}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+
  `<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(sum(C,x=>x.tot))}</b><span>Compras registradas</span></div><div class="card kpi"><b style="color:${C.some(x=>x.estadoPago!=='Pagado')?'var(--warn)':'inherit'}">${money(sum(C.filter(x=>x.estadoPago!=='Pagado'),x=>x.tot))}</b><span>Por pagar a proveedores</span></div><div class="card kpi"><b>${uniq(C.map(x=>x.proveedor)).length}</b><span>Proveedores</span></div></div>`+
  tabs([['all','Compras'],['pp','Por pagar'],['prov','Por proveedor']],TAB[k]);
- const out=document.createElement('div');m.append(out);let cols,rows;
- if(TAB[k]==='prov'){rows=pivot(C,x=>x.proveedor,{t:x=>x.tot,p:x=>x.estadoPago!=='Pagado'?x.tot:0}).sort((a,b)=>b.t-a.t);cols=[{k:'k',l:'Proveedor'},{k:'n',l:'Compras',n:1,s:1},{k:'t',l:'Total comprado',n:1,s:1,f:money},{k:'p',l:'Pendiente de pago',n:1,s:1,f:money}];out.innerHTML=tabla(cols,rows)}
+ const out=document.createElement('div');m.append(out);let cols,rows,px;
+ if(TAB[k]==='prov'){const P=L=>pivot(L,x=>x.proveedor,{t:x=>x.tot,p:x=>x.estadoPago!=='Pagado'?x.tot:0}).sort((a,b)=>b.t-a.t);rows=P(C);px={base:C,arma:L=>[{cols,rows:P(L)}]};cols=[{k:'k',l:'Proveedor'},{k:'n',l:'Compras',n:1,s:1},{k:'t',l:'Total comprado',n:1,s:1,f:money},{k:'p',l:'Pendiente de pago',n:1,s:1,f:money}];out.innerHTML=tabla(cols,rows)}
  else{cols=[{k:'fecha',l:'Fecha',f:fdate},{k:'proveedor',l:'Proveedor'},{l:'Documento',v:r=>(r.tipoDoc||'')+' '+(r.nDoc||'')},{l:'Productos',v:r=>(r.items||[]).map(i=>i.producto).join(', ')},{k:'sub',l:'Subtotal',n:1,s:1,f:money},{k:'iva',l:'IVA',n:1,s:1,f:money},{k:'tot',l:'Total',n:1,s:1,f:money},{k:'formaPago',l:'Pago'},{l:'Estado',h:r=>`<span class="st s-${r.estadoPago==='Pagado'?'Revisado':'Pendiente'}">${esc(r.estadoPago)}</span>`}];
-  const L=lista(out,{key:k+TAB[k],rows:TAB[k]==='pp'?C.filter(x=>x.estadoPago!=='Pagado'):C,cols,click:id=>formCompra(f,id,re),filtros:[{k:'proveedor',l:'Proveedor',o:uniq(C.map(x=>x.proveedor))}],campos:['proveedor']});L.bind(re);rows=L.R}
+  const L=lista(out,{key:k+TAB[k],rows:TAB[k]==='pp'?C.filter(x=>x.estadoPago!=='Pagado'):C,cols,click:id=>formCompra(f,id,re),filtros:[{k:'proveedor',l:'Proveedor',o:uniq(C.map(x=>x.proveedor))}],campos:['proveedor']});L.bind(re);rows=L.R;px={base:porDia(rows)}}
  if(!C.length&&TAB[k]==='all')out.insertAdjacentHTML('afterbegin','<p class="mute">Al registrar una compra, sus productos pueden ingresar solos a la bodega y a la matriz de costos.</p>');
- bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>formCompra(f,null,re);$('#exp').onclick=()=>exportar(cols,rows,'Compras '+FINCAS[f].n)}
+ bindTabs(m,t=>{TAB[k]=t;re()});const n=$('#nuevo');if(n)n.onclick=()=>formCompra(f,null,re);$('#exp').onclick=()=>exportar(cols,rows,'Compras '+FINCAS[f].n);$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'compras'),cols,rows,...px})}
+
+/* ============ DESCARGAR EN PDF ============ */
+// Arma el PDF en el mismo equipo (sirve sin internet y en el celular) con los registros de la pantalla, ya filtrados.
+// Cada pantalla llama a pdfAbre({finca,titulo,cols,rows,base?,arma?,sem?,firmas?,abre?}):
+//   base = registros sueltos que se pueden elegir y separar por semana, lote, etc.; arma(registros) = tablas que salen de ellos.
+//   Una tabla es {titulo?,cols,rows,pie?,pieTxt?,foot?} o ya lista {titulo?,head,body,foot,n}. En una columna: pdf:0 no sale; pl = título en el PDF.
+const PDFA={libs:null,logo:null};
+const guion=(src)=>new Promise((ok,mal)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();mal(new Error('No se pudo preparar el PDF. Revise el internet e intente de nuevo.'))};document.head.append(s)});
+function pdfLibs(){return PDFA.libs||(PDFA.libs=(async()=>{await guion('jspdf.umd.min.js?v=4.2.1');await guion('jspdf.autotable.min.js?v=5.0.9');PDFA.logo=await pdfLogo()})().catch(e=>{PDFA.libs=null;throw e}))}
+// El logo es blanco en SVG: se dibuja sobre el verde de la marca. Si falla, el encabezado lleva el nombre escrito.
+async function pdfLogo(){try{const W=630,H=244,t=(await (await fetch('logo-insuplat.svg')).text()).replace('<svg ',`<svg width="${W}" height="${H}" `);const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(t);await im.decode();
+ const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#006a39';x.fillRect(0,0,W,H);x.drawImage(im,0,0,W,H);return c.toDataURL('image/png')}catch(e){return null}}
+// La letra del PDF solo tiene los signos del español: los demás se cambian o se quitan.
+const pdfTxt=v=>String(v??'').replace(/[\u2212\u2010\u2011]/g,'-').replace(/[\u00a0\u202f\u2009]/g,' ').replace(/[^\x20-\x7e\n\u00a1-\u00ff\u20ac\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u2039\u203a]/g,'').trim();
+const deHTML=h=>{const t=document.createElement('template');t.innerHTML=String(h).replace(/<(br|div|p|\/span)\b/g,' <$1').replace(/<\/span/g,' </span');return t.content.textContent.replace(/\s+/g,' ').trim()};
+const celdaPDF=(c,r)=>{const v=c.v?c.v(r):r[c.k];return pdfTxt(c.h?deHTML(c.h(r)):c.f?c.f(v,r):c.n?(v===''||v==null?'':nf(v)):v)};
+const valCol=(c,r)=>c.v?c.v(r):r[c.k];
+// Las columnas sin ningún dato no se imprimen: dejan más espacio a las que sí tienen.
+const colsPDF=t=>t.cols.filter(c=>c.pdf!==0&&(c.k==='total'||t.rows.some(r=>{const x=celdaPDF(c,r);return x!==''&&!(c.n&&!c.h&&!num(valCol(c,r)))})));
+function tablaPDF(t,cols){if(t.head)return t;const C=cols||colsPDF(t),conPie=t.foot!==false&&!t.pie&&C.some(c=>c.s);
+ return {titulo:t.titulo,head:C.map(c=>pdfTxt(c.pl||c.l)),n:C.map(c=>!!c.n),lv:t.rows.map(r=>r.lv),negr:t.rows.map(r=>r.lv!==undefined&&!r.hoja),body:t.rows.map(r=>C.map(c=>celdaPDF(c,r))),
+  foot:t.pie?C.map(c=>celdaPDF(c,t.pie)):conPie?C.map((c,i)=>c.s?pdfTxt((c.f||nf)(sum(t.rows,r=>valCol(c,r)))):i===0?(t.pieTxt||'Total ('+t.rows.length+')'):''):null}}
+/* --- por qué se puede elegir y separar --- */
+const rangoSem=s=>{const a=pd(lunes(s)),b=new Date(a);b.setDate(b.getDate()+6);const f=d=>pad(d.getDate())+'/'+pad(d.getMonth()+1);return f(a)+' al '+f(b)+'/'+b.getFullYear()};
+const loteTxt=v=>!v||v==='(sin lote)'?'Sin lote':/^(lote|todos)/i.test(v)?String(v):'Lote '+v;
+function carasPDF(base,sem=isoWeek){const hay=k=>base.some(r=>r[k]!==undefined&&r[k]!=='');const A=[];
+ if(hay('fecha'))A.push({k:'semana',l:'Semana',todo:'Todas',id:r=>r.fecha?lunes(r.fecha)+'|'+sem(r.fecha):'',t:r=>r.fecha?`Semana ${sem(r.fecha)} (${rangoSem(r.fecha)})`:'Sin fecha',desc:1});
+ if(hay('lote'))A.push({k:'lote',l:'Lote',todo:'Todos',id:r=>loteTxt(r.lote||(r.todosLotes?TODOS_L:'')),t:r=>loteTxt(r.lote||(r.todosLotes?TODOS_L:''))});
+ [['trabajador','Trabajador'],['cliente','Cliente'],['categoria','Categoría','Todas']].forEach(([k,l,todo])=>{if(hay(k))A.push({k,l,todo:todo||'Todos',id:r=>String(r[k]||''),t:r=>r[k]||'(sin '+l.toLowerCase()+')'})});
+ if(hay('proveedor')&&!hay('cliente'))A.push({k:'proveedor',l:'Proveedor',todo:'Todos',id:r=>String(r.proveedor||''),t:r=>r.proveedor||'(sin proveedor)'});
+ if(hay('fecha'))A.push({k:'dia',l:'Día',solo:1,id:r=>r.fecha||'',t:r=>r.fecha?diaDe(r.fecha)[0].toUpperCase()+diaDe(r.fecha).slice(1)+' '+fdate(r.fecha):'Sin fecha'});
+ return A}
+const gruposDe=(R,x)=>{const m=new Map();R.forEach(r=>{const k=x.id(r);if(!m.has(k))m.set(k,{k,t:x.t(r),R:[]});m.get(k).R.push(r)});return [...m.values()].sort((a,b)=>a.k.localeCompare(b.k,'es',{numeric:true}))};
+// Filtros puestos en la pantalla, para que el papel diga qué contiene.
+const filtrosPDF=()=>$$('#main .filters label').map(l=>{const e=l.querySelector('select,input');if(!e||!e.value)return '';const n=l.firstChild.textContent.trim();return n+': '+(e.type==='date'?fdate(e.value):e.tagName==='SELECT'?e.selectedOptions[0].textContent:e.value)}).filter(Boolean);
+/* --- ventana --- */
+const PDFSEP={};
+function pdfAbre(o){const base=o.base===undefined?o.rows:o.base,arma=o.arma||(R=>[{cols:o.cols,rows:R}]);const tab=o.tab??($('#main .tabs button.on')?.textContent||'');
+ const filt=o.filt||filtrosPDF(),D={...o,arma,tab,filt};
+ if(base?!base.length:!arma([]).length)return toast('No hay registros para descargar con los filtros elegidos');
+ const listo=()=>{if(!dlg.open)return;const b=dlg.querySelector('[data-b="0"]');if(b&&b.textContent==='Preparando…'){b.textContent='Descargar PDF';b.disabled=false}};
+ const X=base?carasPDF(base,o.sem):[],sel=X.filter(x=>!x.solo),S_=Object.create(null),clave=location.hash+'|'+tab;
+ const has=k=>X.find(x=>x.k===k),seps=[['','Todo junto'],...(has('semana')?[['semana','Por semana']]:[]),...(has('lote')?[['lote','Por lote']]:[]),...(has('semana')&&has('lote')?[['semana,lote','Por semana y lote'],['lote,semana','Por lote y semana']]:[]),...X.filter(x=>!['semana','lote'].includes(x.k)).map(x=>[x.k,'Por '+x.l.toLowerCase()])];
+ if(!seps.some(s=>s[0]===PDFSEP[clave]))PDFSEP[clave]='';
+ modal('Descargar PDF',`<p class="mute" style="margin-top:0">${esc(o.titulo)}${o.finca?' · Finca '+esc(FINCAS[o.finca].n):''}${tab?' · '+esc(tab):''}</p>
+ ${X.length?`<div class="fgrid">${sel.map(x=>`<label${x.k==='semana'?' class="w2"':''}>${esc(x.l)}<select data-p="${x.k}"></select></label>`).join('')}<label>Separar<select id="p_sep">${seps.map(([k,l])=>`<option value="${k}" ${k===PDFSEP[clave]?'selected':''}>${esc(l)}</option>`).join('')}</select></label></div>`:''}
+ <label id="p_hnl" style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:14px"><input type="checkbox" id="p_hn" style="width:auto;min-height:0" checked> Empezar cada parte en una hoja nueva</label>
+ <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:14px"><input type="checkbox" id="p_fir" style="width:auto;min-height:0" ${o.firmas?'checked':''}> Dejar espacio para firmas al final</label>
+ <p id="p_n" aria-live="polite" style="margin:14px 0 0"></p>${filt.length?`<p class="small mute" style="margin:6px 0 0">Sale lo filtrado en la pantalla: ${esc(filt.join(' · '))}</p>`:''}`,
+ [{l:'Descargar PDF',c:o.finca==='platano'?'pl':'pri',f:async()=>{const R=elegidos();if(base&&!R.length){toast('No hay registros con lo elegido');return false}
+   const b=dlg.querySelector('[data-b="0"]');b.textContent='Creando PDF…';try{await pdfLibs();await pdfBaja(D,R,(PDFSEP[clave]||'').split(',').filter(Boolean).map(has),sel.filter(x=>S_[x.k]).map(x=>x.t(R[0])),$('#p_fir').checked,$('#p_hn').checked)}catch(e){console.error(e);if(e.name==='AbortError')return false;toast(e.message&&/internet/.test(e.message)?e.message:'No se pudo crear el PDF');return false}}}]);
+ const elegidos=sin=>base?base.filter(r=>sel.every(x=>x.k===sin||!S_[x.k]||x.id(r)===S_[x.k])):null;
+ // cada lista ofrece solo lo que existe con las demás elecciones
+ const pinta=()=>{sel.forEach(x=>{const e=dlg.querySelector(`[data-p="${x.k}"]`),G=gruposDe(elegidos(x.k),x);if(x.desc)G.reverse();e.innerHTML=`<option value="">${x.todo}</option>`+G.map(g=>`<option value="${esc(g.k)}" ${g.k===S_[x.k]?'selected':''}>${esc(g.t)}</option>`).join('')});
+  const n=base?elegidos().length:0;$('#p_n').innerHTML=base?`Se imprimirán <b>${plural(n,'registro','registros')}</b>.`:'Se imprimirá lo que está en la pantalla.'};
+ sel.forEach(x=>dlg.querySelector(`[data-p="${x.k}"]`).onchange=e=>{S_[x.k]=e.target.value;pinta()});const sp=$('#p_sep');const verHN=()=>$('#p_hnl').style.display=PDFSEP[clave]?'flex':'none';if(sp)sp.onchange=()=>{PDFSEP[clave]=sp.value;verHN()};verHN();pinta();
+ const b=dlg.querySelector('[data-b="0"]');if(!window.jspdf?.jsPDF){b.textContent='Preparando…';b.disabled=true;pdfLibs().then(listo,listo)}}
+/* --- archivo --- */
+const VERDE=[0,106,57],SUAVE=[232,242,236],GRIS=[95,105,99];
+function pdfHojas(D,R,seps,elegido,firmas,nueva=true){
+ const todo=D.arma(R||[]),cs=todo.map(t=>t.head?null:colsPDF(t));const parte=(L,ks)=>ks.length?gruposDe(L,ks[0]).flatMap(g=>parte(g.R,ks.slice(1)).map(p=>({t:[g.t,...p.t],R:p.R}))):[{t:[],R:L}];
+ const P=seps.length?parte(R,seps):[{t:[],R}];const hojas=P.map(p=>({t:p.t.join(' · '),T:(seps.length?D.arma(p.R):todo).map((t,i)=>tablaPDF(t,seps.length?cs[i]:null))}));
+ if(hojas.length>1&&cs[0]){const C=cs[0],G=tablaPDF(todo[0],C),ix=C.map((c,i)=>i).filter(i=>i&&G.foot&&G.foot[i]!==''); // hoja final: el total de cada parte y el total general
+  if(ix.length)hojas.push({t:'Resumen',T:[{head:['Detalle',...ix.map(i=>G.head[i])],n:[false,...ix.map(()=>true)],body:hojas.map(h=>[h.t,...ix.map(i=>h.T[0].foot[i])]),foot:['Total general',...ix.map(i=>G.foot[i])]}]})}
+ const doc=new window.jspdf.jsPDF({orientation:Math.max(...hojas.flatMap(h=>h.T.map(t=>t.head.length)),0)>6?'landscape':'portrait',unit:'mm',format:'a4',compress:true});
+ const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),M=9;
+ const sub=[D.tab,...elegido].filter(Boolean).join(' · '),linea=[...(D.filt.length?[D.filt.join(' · ')]:[]),...(D.lineas||[])].join('\n');
+ const cabeza=t=>{doc.setFillColor(...VERDE);doc.rect(0,0,W,17,'F');if(PDFA.logo)doc.addImage(PDFA.logo,'PNG',M,1.5,36.2,14,'logo');else{doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('INSUPLAT',M,11)}
+  doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text(pdfTxt(D.titulo),W-M,7.6,{align:'right'});doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(pdfTxt(D.finca?'Finca '+FINCAS[D.finca].n+' · '+FINCAS[D.finca].lugar:'Insuplat'),W-M,13,{align:'right'});
+  let y=23.5;doc.setTextColor(25);if(t){doc.setFont('helvetica','bold');doc.setFontSize(11.5);const x=doc.splitTextToSize(pdfTxt(t),W-2*M);doc.text(x,M,y);y+=5*x.length}
+  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...GRIS);[sub,linea].filter(Boolean).forEach(s=>{const x=doc.splitTextToSize(pdfTxt(s),W-2*M);doc.text(x,M,y);y+=4*x.length});return y+.5};
+ let y=0;const y0=13;
+ hojas.forEach((h,i)=>{if(!i||nueva){if(i)doc.addPage();y=cabeza(h.t)}else{if(y>H-45){doc.addPage();cinta();y=y0}doc.setFont('helvetica','bold');doc.setFontSize(11.5);doc.setTextColor(25);doc.text(pdfTxt(h.t),M,y+4);y+=6.5}let pag=doc.getNumberOfPages();
+  if(!h.T.some(t=>t.body.length)){doc.setFontSize(10);doc.text('Sin registros.',M,y+5)}
+  h.T.forEach(t=>{if(!t.body.length)return;const nc=t.head.length,fs=nc>19?6:nc>15?6.6:nc>11?7.3:nc>7?8.2:9;
+   if(t.titulo){if(y>H-35){doc.addPage();cinta();y=y0}doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.setTextColor(25);doc.text(pdfTxt(t.titulo),M,y+4);y+=6}
+   doc.autoTable({startY:y,margin:{left:M,right:M,top:y0,bottom:13},head:[t.head],body:t.body,foot:t.foot?[t.foot]:undefined,showFoot:'lastPage',theme:'grid',rowPageBreak:'avoid',horizontalPageBreak:nc>22,horizontalPageBreakRepeat:nc>22?[0,Math.max(1,t.head.indexOf('Lote'))]:null,
+    styles:{font:'helvetica',fontSize:fs,cellPadding:{top:1.1,bottom:1.1,left:1.2,right:1.2},lineColor:[205,214,208],lineWidth:.15,textColor:[25,30,27],overflow:'linebreak',valign:'middle'},headStyles:{fillColor:VERDE,textColor:255,fontStyle:'bold',lineColor:VERDE},footStyles:{fillColor:SUAVE,textColor:[0,70,38],fontStyle:'bold'},alternateRowStyles:{fillColor:[248,250,248]},
+    didParseCell:d=>{if(t.n[d.column.index]){d.cell.styles.halign='right';if(d.section!=='head'&&d.cell.raw&&d.cell.raw.length<16)d.cell.styles.cellWidth='wrap'}if(/^\d\d\/\d\d\/\d{4}$/.test(d.cell.raw))d.cell.styles.minCellWidth=doc.getStringUnitWidth('00/00/0000')*fs*.3528+2.8;else if(d.section==='body'&&d.cell.raw&&d.cell.raw.length<10)d.cell.styles.minCellWidth=doc.getStringUnitWidth(d.cell.raw)*fs*.3528+3;
+     if(d.section==='body'){if(t.negr?.[d.row.index]){d.cell.styles.fontStyle='bold';if(t.lv[d.row.index]===0)d.cell.styles.fillColor=SUAVE}if(d.column.index===0&&t.lv?.[d.row.index])d.cell.styles.cellPadding={top:1.1,bottom:1.1,right:1.2,left:1.2+t.lv[d.row.index]*4}}},
+    didDrawPage:()=>{if(doc.getNumberOfPages()>pag){cinta();pag=doc.getNumberOfPages()}}});y=doc.lastAutoTable.finalY+5;pag=doc.getNumberOfPages()});
+  if(firmas&&(i===hojas.length-1)){if(y+26>H-12){doc.addPage();cinta();y=y0}const f=D.nomFirmas||['Elaborado por','Revisado por','Aprobado por'],w=(W-2*M)/f.length;y=Math.min(y+18,H-20);doc.setDrawColor(90);doc.setFontSize(9);doc.setFont('helvetica','normal');doc.setTextColor(40);f.forEach((x,j)=>{doc.line(M+j*w+6,y,M+(j+1)*w-6,y);doc.text(x,M+j*w+w/2,y+4.5,{align:'center'})})}});
+ // franja de las hojas de continuación
+ function cinta(){doc.setFillColor(...VERDE);doc.rect(0,0,W,3,'F');const f=doc.getFontSize();doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(...GRIS);doc.text(pdfTxt(D.titulo+(D.finca?' · Finca '+FINCAS[D.finca].n:'')+' (continúa)'),M,9);doc.setFontSize(f)}
+ const n=doc.getNumberOfPages(),d=new Date(),pie='Generado el '+fdate(today())+' a las '+pad(d.getHours())+':'+pad(d.getMinutes())+' por '+ME.nombre;for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GRIS);doc.text(pdfTxt(pie),M,H-6);doc.text('Página '+i+' de '+n,W-M,H-6,{align:'right'})}
+ return doc}
+async function pdfBaja(D,R,seps,elegido,firmas,nueva){const doc=pdfHojas(D,R,seps,elegido,firmas,nueva);
+ const nom=['Insuplat',D.titulo,D.finca&&!D.titulo.includes(FINCAS[D.finca].n)?FINCAS[D.finca].n:'',D.tab,...elegido.map(x=>x.replace(/ \(.*/,''))].filter(Boolean).join(' - ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/·/g,'-').replace(/[^\w .,()-]+/g,' ').replace(/ +/g,' ')+'.pdf',b=doc.output('blob');
+ // en iPhone y iPad la app instalada no descarga archivos: se abre la hoja de compartir (Guardar en Archivos, Imprimir, WhatsApp)
+ const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),a=new File([b],nom,{type:'application/pdf'});
+ if(ios&&navigator.canShare?.({files:[a]}))try{await navigator.share({files:[a],title:nom});return}catch(e){if(e.name==='AbortError')throw e}
+ const l=document.createElement('a');l.href=URL.createObjectURL(b);l.download=nom;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(l.href),60000);toast('PDF descargado: '+nom)}
+/* --- pantallas sin listas de columnas (Techo y control): se leen las tablas ya dibujadas --- */
+function tablasDe(root){return [...root.querySelectorAll('table')].map(t=>{const tx=e=>pdfTxt(deHTML(e.innerHTML)),fil=s=>[...t.querySelectorAll(s+' tr')].map(tr=>[...tr.children].map(tx));const th=[...t.querySelectorAll('thead tr:last-child th')];
+ let e=t.closest('.tw')||t,h='';const c=t.closest('.cp-rec .card');if(c)h=tx(c.querySelector('.cp-h>div')||c);else for(;e&&e!==root&&!h;e=e.parentElement){let p=e;while((p=p.previousElementSibling)&&!h){if(p.matches('table,.tw'))break;const x=p.matches('h3')?p:p.querySelector('h3');if(x)h=tx(x)}}
+ return {titulo:h,head:th.map(tx),n:th.map(x=>x.classList.contains('n')),body:fil('tbody'),foot:fil('tfoot')[0]||null}}).filter(t=>t.body.length)}
 
 /* ============ USUARIOS ============ */
 // Pide a la base una clave temporal al azar y la muestra una sola vez.
@@ -1480,12 +1585,18 @@ ICO.ctrl='<path d="M4 18a8.5 8.5 0 1 1 16 0"/><path d="M12 15l4.5-5"/><circle cx
 const CPV={};
 function vCtrl(m,f){GFX=[];ORIG=[];const V=cpVe(),v=CPV[f]||(CPV[f]={tab:V?'lot':'ped',lote:'',ver:'u',pid:''});if(!V&&!['ped','dos'].includes(v.tab))v.tab='ped';
  const re=()=>vCtrl(m,f),ir=(tab,lote='')=>{v.tab=tab;v.lote=lote;re();window.scrollTo(0,0)};const PS=producciones(f),P=PS.find(p=>p.id===v.pid)||prodAbierta(f),C=calcCP(f,P),X={m,f,v,C,P,V,re,ir,u:cpU(f)};
- m.innerHTML=cab(f,'ctrl',v.tab==='ped'&&cpPide(f)?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nuevo pedido</button>`:v.tab==='dos'&&cpPide(f)?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nueva receta</button>`:'')+
+ m.innerHTML=cab(f,'ctrl','<button class="ghost" id="pdf">Descargar PDF</button>'+(v.tab==='ped'&&cpPide(f)?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nuevo pedido</button>`:v.tab==='dos'&&cpPide(f)?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nueva receta</button>`:''))+
  (CP.falta?'<p class="note">Falta activar la parte de techo, recetas y pedidos en la base de datos. Mientras tanto puede ver los costos, pero no guardar aquí.</p>':'')+
  tabs([...(V?[['lot','Lotes y semáforo'],['cmp','Comparar lotes']]:[]),['dos',V?'Dosis y precios':'Dosis'],['ped','Pedidos'],...(V?[['tec','Techo y cierre']]:[])],v.tab)+'<div id="cp"></div>';
  const out=$('#cp');({lot:v.lote?cpFicha:cpLotes,cmp:cpCompara,dos:cpDosis,ped:cpPedidos,tec:cpTecho})[v.tab](out,X);
  bindTabs(m,t=>ir(t));bindTips(out);bindOrig(out);out.querySelectorAll('[data-lt]').forEach(b=>b.onclick=()=>ir('lot',b.dataset.lt));out.querySelectorAll('[data-ir]').forEach(b=>b.onclick=()=>ir(b.dataset.ir));
- out.querySelectorAll('[data-av]').forEach(b=>b.onclick=()=>{const [t,l]=b.dataset.av.split('|');ir(t,l||'')});bindSeg(out,'ver',x=>{v.ver=x;re()});const pid=$('#cpid');if(pid)pid.onchange=()=>{v.pid=pid.value;re()}}
+ out.querySelectorAll('[data-av]').forEach(b=>b.onclick=()=>{const [t,l]=b.dataset.av.split('|');ir(t,l||'')});bindSeg(out,'ver',x=>{v.ver=x;re()});$('#pdf').onclick=()=>pdfCtrl(X);const pid=$('#cpid');if(pid)pid.onchange=()=>{v.pid=pid.value;re()}}
+// PDF: el semáforo por lotes sale como tabla; las demás pestañas, con sus tablas completas (sin páginas).
+function pdfCtrl(X){const {f,v,C,P,u,re}=X,lotes=v.tab==='lot'&&!v.lote;let T;
+ if(lotes){const L=C.L.filter(l=>l.costo||l.u||l.plan||l.plantas).sort((a,b)=>String(a.lote).localeCompare(String(b.lote),'es',{numeric:true})),d=x=>x==null?'—':money(x);T=[{titulo:'Lotes y semáforo',foot:false,cols:[{l:'Lote',v:l=>l.lote},{l:'Plantas',n:1,v:l=>l.plantas,f:v=>v?nf(v,0):'—'},{l:'Hectáreas',n:1,v:l=>l.has,f:v=>v?nf(v):'—'},{l:u.us[0].toUpperCase()+u.us.slice(1),n:1,v:l=>l.u,f:v=>nf(v,u.d)},{l:'Gastado',n:1,v:l=>l.costo,f:money},{l:'Presupuesto',n:1,v:l=>l.pres,f:v=>v?money(v):'—'},{l:'Hoy cuesta por '+u.u,v:l=>l.cu,n:1,f:d},{l:'Va a terminar en',v:l=>l.proy,n:1,f:d},{l:'Semáforo',v:l=>NVN[l.n]}],rows:L},
+   {titulo:'Avisos',cols:[{k:'t',l:'Aviso'},{k:'d',l:'Detalle'}],rows:avisosCP(f,C)}]}
+ else{TODO_PG=true;try{re();T=tablasDe($('#cp'))}finally{TODO_PG=false;re()}}
+ const F_=C.F,cer=P.estado==='Cerrada';pdfAbre({finca:f,titulo:modNom(f,'ctrl'),base:null,arma:()=>T,lineas:[`${P.nombre} · ${cpPer(P)}`+(v.tab==='lot'&&v.lote?` · Lote ${v.lote}`:''),...(lotes?[`${cer?'Terminó costando':'Hoy cuesta'} cada ${u.u}: ${F_.cu==null?'—':money(F_.cu)} · Techo: ${num(P.techo)?money(P.techo):'sin fijar'}${cer||F_.proy==null?'':' · Va a terminar en: '+money(F_.proy)} · Gastado: ${money(F_.costo)}`]:[])]})}
 const cpPer=P=>`${fdate(P.desde)} al ${fdate(P.hasta)}`;
 const cpProd=(X,extra='')=>{const L=producciones(X.f);return `<div class="cp-bar"><div class="small mute"><b style="color:var(--ink)">${esc(X.P.nombre)}</b> · ${cpPer(X.P)}${X.P.estado==='Cerrada'?' · <b>cerrada</b>':` · día ${X.C.dias} de ${X.C.total}`}</div><div class="row noprint">${L.length>1?`<select id="cpid" aria-label="Producción">${L.map(p=>`<option value="${esc(p.id)}" ${p.id===X.P.id?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select>`:''}${extra}</div></div>`};
 const avisoHTML=(A,max)=>A.length?A.slice(0,max).map(a=>{const c=NIV[a.n][0];return `<button type="button" class="alr ${c}" data-av="${esc(a.tab)}|${esc(a.lote||'')}"><span class="ai">${icoA(c)}</span><span><b>${esc(a.t)}</b><span>${esc(a.d)}</span></span></button>`}).join('')+(A.length>max?`<p class="mute small">y ${A.length-max} más.</p>`:''):`<div class="alr ok"><span class="ai">${icoA('ok')}</span><div><b>Sin avisos</b><span>Nada pasó su techo, su dosis ni su precio.</span></div></div>`;
