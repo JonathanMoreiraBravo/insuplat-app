@@ -327,75 +327,58 @@ function rutas(){const r=[];if(!ME)return r;
  if(esAsis())r.push(['usuarios','Usuarios'],['catalogos','Catálogos']);return r}
 const ICO={estadisticas:'<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 6-7"/>',inicio:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',revision:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',act:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',pagos:'<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M16 15h2"/>',jenf:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M9 15l2 2 4-4"/>',jres:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',prod:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',polin:'<circle cx="12" cy="12" r="3"/><path d="M12 2a4 4 0 0 1 0 7M12 15a4 4 0 0 1 0 7M2 12a4 4 0 0 1 7 0M15 12a4 4 0 0 1 7 0"/>',costos:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h2M12 11h2M16 11v6M8 15h2M12 15h2M8 19h6"/>',compras:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11.5l2-8H6"/>',inv:'<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',bodega:'<path d="M3 21V9l9-6 9 6v12"/><path d="M7 21v-8h10v8M7 17h10"/>',usuarios:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a6 6 0 0 0-4-5.6"/>',catalogos:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>'};
 const ico=k=>`<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]||ICO.act}</svg>`;
-/* Menú lateral: se contrae a íconos, tiene buscador, las fincas se abren y cierran, y la opción activa
-   se une a la franja clara de la derecha, que repite los botones de la pantalla abierta. */
-const MENU={min:LS.get('menu_min')===true,abierta:LS.get('menu_abierta')??'palma'};
-const ICM={izq:'<path d="M15 6l-6 6 6 6"/>',abajo:'<path d="M6 9l6 6 6-6"/>',lupa:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',salir:'<path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M15 8l4 4-4 4M19 12H10"/>',clave:'<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/>',nuevo:'<path d="M12 5v14M5 12h14"/>',actu:'<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>',exp:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'};
+/* Menú lateral: una lista clara, sin recuadros. Las secciones (Palma, Plátano, Administración) se despliegan
+   de a una y por dentro van en grupos cortos. Se puede contraer a íconos. */
+const MENU={min:LS.get('menu_min')===true,abierta:''};
+const ICM={izq:'<path d="M15 6l-6 6 6 6"/>',abajo:'<path d="M6 9l6 6 6-6"/>',salir:'<path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M15 8l4 4-4 4M19 12H10"/>',clave:'<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/>',exp:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+ palma:'<path d="M12 22V10"/><path d="M12 10C9 5 5 5 3 8c4-1 7 0 9 2zM12 10c3-5 7-5 9-2-4-1-7 0-9 2zM12 10c-1-4 0-7 3-8 1 3 0 6-3 8zM12 10c-4 0-7 2-7 6 3 0 6-2 7-6zM12 10c4 0 7 2 7 6-3 0-6-2-7-6z"/>',platano:'<path d="M5 4c0 9 5 15 15 15-3 3-9 3-13-1C3 14 3 8 5 4z"/><path d="M5 4l-1-2"/>',admin:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'};
 const icm=k=>`<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICM[k]}</svg>`;
 const sinTilde=v=>String(v??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const MGRUPOS=[['Trabajo diario',['act','pagos','polin','jenf','jres']],['Producción y costos',['prod','costos','ctrl']],['Compras y bodega',['compras','inv','bodega']]];
 function menu(cur){const rs=rutas(),sd=$('#side');const clave=JSON.stringify([ME.id,ME.nombre,ME.rol,rs]);
  if(sd.dataset.k!==clave){sd.dataset.k=clave;pintaMenu(sd,rs)}
  sd.querySelectorAll('a[data-r]').forEach(a=>{const on=a.dataset.r===cur;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
- const r=rs.find(x=>x[0]===cur);sd.querySelector('.fr-n').textContent=r?(r[2]?FINCAS[r[2]].n+' · ':'')+r[1]:'';
- const f=r?.[2];if(f&&MENU.abierta!==f)abreFinca(f,true);
- ubicaActivo();const on=sd.querySelector('a.on');if(on)on.scrollIntoView({block:'nearest'})}
+ sd.querySelectorAll('.sec').forEach(x=>x.classList.toggle('aqui',!!x.querySelector('a.on')));
+ const on=sd.querySelector('a.on'),sec=on?.closest('.sec');if(sec)abreSeccion(sec.dataset.s);
+ on?.scrollIntoView({block:'nearest'})}
 function pintaMenu(sd,rs){
- const item=([k,l,f])=>`<a href="#${k}" data-r="${k}" data-t="${esc(l)}" data-q="${esc(sinTilde(l+' '+(f?'finca '+FINCAS[f].n+' '+FINCAS[f].lugar:'')))}" class="${f?'f-'+f:''}">${ico(k.split('-').pop())}<span class="tx">${esc(l)}</span>${k==='revision'?'<em class="bdg" hidden></em>':''}</a>`;
- let h='',g='';
- rs.forEach(r=>{const f=r[2]||'';if(f!==g){if(g)h+='</div></div>';
-   if(f)h+=`<div class="gf" data-f="${f}"><button type="button" class="grp" aria-expanded="true" data-t="Finca ${FINCAS[f].n} · ${FINCAS[f].lugar}"><span class="dot ${FINCAS[f].dot}"></span><span class="tx">Finca ${FINCAS[f].n}<small>${FINCAS[f].lugar}</small></span>${icm('abajo')}</button><div class="sub">`;
-   else h+='<div class="sep"><span class="tx">Administración</span></div>';g=f}
-  h+=item(r)});if(g)h+='</div></div>';
- sd.innerHTML=`<div class="mz"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V11"/><path d="M12 13c-5 0-8-3-8-8 5 0 8 3 8 8zM12 11c0-4 3-7 8-7 0 5-3 7-8 7z"/></svg></span><span class="tx">Insuplat<small>Sistema agrícola 2026</small></span></div>
- <label class="busca" data-t="Buscar en el menú">${icm('lupa')}<input id="mq" type="search" placeholder="Buscar…" aria-label="Buscar en el menú" autocomplete="off"><kbd>Ctrl K</kbd></label>
- <div class="nvw"><div class="nv"><i class="ind" hidden></i>${h}<p class="nada" hidden>No hay opciones con ese nombre.</p></div><div class="mbar"><button type="button" class="mas ab" tabindex="-1" aria-label="Ver más opciones">${icm('abajo')}<span class="tx">Más opciones</span></button><button type="button" class="mas ar" tabindex="-1" aria-label="Subir en el menú">${icm('abajo')}</button></div></div>
- <div class="me"><span class="avatar" data-t="${esc(ME.nombre)}">${esc(ME.nombre.split(' ').slice(0,2).map(x=>x[0]).join(''))}</span><div class="tx quien"><b>${esc(ME.nombre)}</b><span>${esc(ROLES[ME.rol])}</span></div><div class="acc"><button type="button" id="bclave" data-t="Cambiar clave" aria-label="Cambiar clave">${icm('clave')}<span class="tx">Cambiar clave</span></button><button type="button" id="bsalir" data-t="Salir" aria-label="Salir">${icm('salir')}<span class="tx">Salir</span></button></div><button type="button" class="insta" data-inst data-t="Instalar la app" aria-label="Instalar la app" hidden>${icm('exp')}<span class="tx">Instalar la app</span></button>${CFG.modo!=='supabase'?'<p class="small tx">Versión de prueba: los datos se guardan solo en este navegador.</p>':''}</div></div>
- <div class="fr" aria-hidden="true"><div class="fr-b"></div><span class="fr-n"></span></div>
- <button type="button" id="mcol">${icm('izq')}</button>`;
- $('#bsalir').onclick=salir;botonInstalar();$('#bclave').onclick=()=>cambiarClave(false);
- if(rs.some(x=>x[2])&&!rs.some(x=>x[2]===MENU.abierta)&&MENU.abierta)MENU.abierta=rs.find(x=>x[2])[2];abreFinca(MENU.abierta,true,true);
- sd.querySelectorAll('.gf').forEach(x=>{  x.querySelector('.grp').onclick=()=>{abreFinca(x.dataset.f,x.classList.contains('cer'));ubicaActivo()}});
+ const item=([k,l])=>`<a href="#${k}" data-r="${k}" data-t="${esc(l)}">${ico(k.split('-').pop())}<span class="tx">${esc(l)}</span>${k==='revision'?'<em class="bdg" hidden></em>':''}</a>`;
+ const seccion=(s,tit,sub,cont)=>`<div class="sec cer" data-s="${s}"><button type="button" class="cab" aria-expanded="false" data-t="${esc(tit)}"><span class="ci">${icm(s)}</span><span class="tx">${esc(tit)}${sub?`<small>${esc(sub)}</small>`:''}</span><span class="fl">${icm('abajo')}</span></button><div class="sub">${cont}</div></div>`;
+ const adm=x=>x[0]==='usuarios'||x[0]==='catalogos';
+ let h=rs.filter(x=>!x[2]&&!adm(x)).map(item).join('');
+ for(const f in FINCAS){const R=rs.filter(x=>x[2]===f);if(!R.length)continue;const mod=x=>x[0].split('-')[1];
+  const G=MGRUPOS.map(([t,ms])=>[t,R.filter(x=>ms.includes(mod(x)))]).filter(g=>g[1].length);const otros=R.filter(x=>!MGRUPOS.some(g=>g[1].includes(mod(x))));if(otros.length)G.push(['Otros',otros]);
+  h+=seccion(f,'Finca '+FINCAS[f].n,FINCAS[f].lugar,G.map(([t,xs])=>(G.length>1?`<p class="gt">${t}</p>`:'')+xs.map(item).join('')).join(''))}
+ const A=rs.filter(adm);if(A.length)h+=seccion('admin','Administración','',A.map(item).join(''));
+ sd.innerHTML=`<div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V11"/><path d="M12 13c-5 0-8-3-8-8 5 0 8 3 8 8zM12 11c0-4 3-7 8-7 0 5-3 7-8 7z"/></svg></span><span class="tx">Insuplat</span><button type="button" id="mcol">${icm('izq')}</button></div>
+ <div class="nv">${h}</div>
+ <div class="me"><div class="mop" hidden><button type="button" id="bclave">${icm('clave')}Cambiar clave</button><button type="button" data-inst hidden>${icm('exp')}Instalar la app</button><button type="button" id="bsalir">${icm('salir')}Salir</button></div>
+ <button type="button" class="yo" aria-expanded="false" data-t="${esc(ME.nombre)}"><span class="avatar">${esc(ME.nombre.split(' ').slice(0,2).map(x=>x[0]).join(''))}</span><span class="tx quien"><b>${esc(ME.nombre)}</b><small>${esc(ROLES[ME.rol].replace(/ \(.*/,''))}</small></span><span class="fl">${icm('abajo')}</span></button>${CFG.modo!=='supabase'?'<p class="small tx">Versión de prueba: los datos se guardan solo en este navegador.</p>':''}</div>`;
+ $('#bsalir').onclick=salir;$('#bclave').onclick=()=>{opcionesUsuario(false);cambiarClave(false)};botonInstalar();
+ sd.querySelector('.yo').onclick=()=>opcionesUsuario(sd.querySelector('.mop').hidden);
+ sd.querySelectorAll('.cab').forEach(b=>b.onclick=()=>{const x=b.parentElement;if(sd.classList.contains('min')&&!matchMedia('(max-width:900px)').matches){contraer(false);abreSeccion(x.dataset.s)}else abreSeccion(x.classList.contains('cer')?x.dataset.s:'');
+  if(!x.classList.contains('cer'))x.scrollIntoView({block:'nearest'})});
+ MENU.abierta='';const secs=sd.querySelectorAll('.sec');if(secs.length===1)abreSeccion(secs[0].dataset.s);
  $('#mcol').onclick=()=>contraer(!MENU.min);contraer(MENU.min,true);
- const q=$('#mq');q.oninput=buscaMenu;q.onkeydown=e=>{if(e.key==='Escape'){q.value='';buscaMenu();q.blur()}
-  if(e.key==='Enter'){e.preventDefault();const a=[...sd.querySelectorAll('a[data-r]')].find(a=>!a.hidden);if(q.value.trim()&&a){q.value='';buscaMenu();location.hash=a.dataset.r;q.blur()}}};
- sd.querySelector('.busca').onclick=()=>{if(sd.classList.contains('min')){contraer(false);q.focus()}};
- const lista=sd.querySelector('.nv');lista.onscroll=flechasMenu;sd.querySelectorAll('.mas').forEach(b=>b.onclick=()=>lista.scrollBy({top:(b.classList.contains('ab')?1:-1)*lista.clientHeight*.75,behavior:'smooth'}));
- sd.onwheel=e=>{if(!e.ctrlKey&&!e.target.closest('.nv'))lista.scrollTop+=e.deltaY}; // la rueda baja la lista desde cualquier parte del menú
- // efecto lupa sobre los íconos cuando está contraído
- const nv=sd.querySelector('.nv'),its=[...nv.querySelectorAll('a[data-r]')];const quieto=matchMedia('(prefers-reduced-motion:reduce)');
- nv.onpointermove=e=>{if(!sd.classList.contains('min')||e.pointerType==='touch'||quieto.matches)return;
-  its.forEach(a=>{const r=a.getBoundingClientRect(),d=Math.abs(e.clientY-(r.top+r.height/2));a.style.setProperty('--z',(1+.32*Math.max(0,1-d/80)).toFixed(3))})};
- nv.onpointerleave=()=>its.forEach(a=>a.style.removeProperty('--z'));
- // nombre de cada opción al pasar el mouse (contraído) o enfocar con el teclado
- const tip=$('#mtip'),ver=e=>{const t=e.target.closest('[data-t]');if(!t||!(sd.classList.contains('min')||t.id==='mcol'||t.closest('.fr,.acc'))||matchMedia('(max-width:900px)').matches){tip.classList.remove('on');return}
-  const r=t.getBoundingClientRect(),s=(t.closest('.nv')||t.id==='mcol'||t.closest('.fr')?r:sd.getBoundingClientRect());tip.textContent=t.dataset.t;tip.style.left=Math.max(s.right,t.id==='mcol'?0:sd.getBoundingClientRect().right)+10+'px';tip.style.top=r.top+r.height/2+'px';tip.classList.add('on')};
- sd.onpointerover=ver;sd.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))ver(e)});sd.onpointerleave=()=>tip.classList.remove('on');sd.addEventListener('focusout',()=>tip.classList.remove('on'));
- sd.classList.add('nace');setTimeout(()=>sd.classList.remove('nace'),1100)}
-// una sola finca abierta a la vez: así los títulos de las dos fincas siempre quedan a la vista
-function abreFinca(f,abrir,noGuardar){MENU.abierta=abrir?f:'';$('#side').querySelectorAll('.gf').forEach(x=>{const si=abrir&&x.dataset.f===f;x.classList.toggle('cer',!si);x.querySelector('.grp').setAttribute('aria-expanded',si)});if(!noGuardar)LS.set('menu_abierta',MENU.abierta)}
-// barra «Más opciones» debajo de la lista, solo cuando no entra completa
-function flechasMenu(){const n=$('#side').querySelector('.nv');if(!n)return;const m=n.parentElement;m.classList.toggle('hay',n.scrollHeight>m.clientHeight+1&&m.clientHeight>0);m.querySelector('.mas.ar').disabled=n.scrollTop<5;m.querySelector('.mas.ab').disabled=n.scrollTop+n.clientHeight>=n.scrollHeight-5}
-function contraer(v,inicio){const sd=$('#side');MENU.min=v;sd.classList.toggle('min',v);const b=$('#mcol');b.dataset.t=v?'Expandir':'Contraer';b.setAttribute('aria-label',v?'Expandir menú':'Contraer menú');b.setAttribute('aria-expanded',!v);$('#mtip').classList.remove('on');
- if(inicio)return;if(v&&$('#mq').value){$('#mq').value='';buscaMenu()}LS.set('menu_min',v);ubicaActivo();setTimeout(()=>{ubicaActivo();dispatchEvent(new Event('resize'))},340)} // los gráficos se ajustan al nuevo ancho
-function buscaMenu(){const sd=$('#side'),q=sinTilde($('#mq').value.trim()),w=q.split(/\s+/);let n=0;sd.classList.toggle('bus',!!q);
- sd.querySelectorAll('a[data-r]').forEach(a=>{a.hidden=!!q&&!w.every(x=>a.dataset.q.includes(x));if(!a.hidden)n++});
- sd.querySelectorAll('.gf').forEach(x=>x.hidden=!x.querySelector('a:not([hidden])'));sd.querySelector('.nada').hidden=n>0;ubicaActivo()}
-// la pastilla blanca se desliza hasta la opción activa (o hasta su finca, si está cerrada)
-function ubicaActivo(){flechasMenu();const sd=$('#side'),i=sd.querySelector('.ind');if(!i)return;const a=sd.querySelector('a.on');sd.querySelectorAll('.grp.on').forEach(x=>x.classList.remove('on'));
- let t=a;if(a?.hidden)t=null;else if(a&&!a.offsetHeight){t=a.closest('.gf')?.querySelector('.grp');if(t&&t.offsetHeight)t.classList.add('on');else t=null}
- const nuevo=i.hidden;i.hidden=!t;if(!t)return;if(nuevo)i.style.transition='none';let y=0;for(let e=t;e&&!e.classList.contains('nv');e=e.offsetParent)y+=e.offsetTop;i.style.top=y+'px';i.style.height=t.offsetHeight+'px';if(nuevo){i.offsetHeight;i.style.transition=''}}
-// pendientes por revisar y botones de la pantalla abierta, siempre al día
-function alDia(){const sd=$('#side');if(!ME||!sd.dataset.k)return;const b=sd.querySelector('.bdg');if(b){const n=(S.actividades||[]).filter(a=>a.estado==='Pendiente').length;b.textContent=n>99?'99+':n;b.title=n+' pendientes de revisar';b.hidden=!n}
- const c=sd.querySelector('.fr-b'),bs=['nuevo','np','actu','exp'].map(id=>document.querySelector('#main .head #'+id)).filter(Boolean);const k=bs.map(x=>x.id+x.textContent).join('|');if(c.dataset.k===k)return;c.dataset.k=k;
- c.innerHTML=bs.map(x=>`<button type="button" tabindex="-1" data-b="${x.id}" data-t="${esc(x.textContent.replace(/^\+\s*/,''))}">${icm(x.id==='np'?'nuevo':x.id)}</button>`).join('');c.querySelectorAll('button').forEach(x=>x.onclick=()=>document.querySelector('#main .head #'+x.dataset.b)?.click())}
+ // contraído, el nombre de cada opción sale al pasar el mouse o enfocar con el teclado
+ const tip=$('#mtip'),ver=e=>{const t=e.target.closest('[data-t]');if(!t||!sd.classList.contains('min')||matchMedia('(max-width:900px)').matches){tip.classList.remove('on');return}
+  const r=t.getBoundingClientRect();tip.textContent=t.dataset.t;tip.style.left=sd.getBoundingClientRect().right+8+'px';tip.style.top=r.top+r.height/2+'px';tip.classList.add('on')};
+ const quita=()=>tip.classList.remove('on');sd.onpointerover=ver;sd.onpointerleave=quita;sd.querySelectorAll('[data-t]').forEach(x=>{x.onfocus=e=>{if(x.matches(':focus-visible'))ver(e)};x.onblur=quita})}
+// una sola sección abierta a la vez, para que la lista siempre sea corta
+function abreSeccion(s){MENU.abierta=s;$('#side').querySelectorAll('.sec').forEach(x=>{const si=x.dataset.s===s;x.classList.toggle('cer',!si);x.querySelector('.cab').setAttribute('aria-expanded',si)})}
+function opcionesUsuario(v){const m=$('#side').querySelector('.mop');if(!m)return;m.hidden=!v;$('#side').querySelector('.yo').setAttribute('aria-expanded',v)}
+addEventListener('pointerdown',e=>{if(!e.target.closest('#side .me'))opcionesUsuario(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape')opcionesUsuario(false)});
+function contraer(v,inicio){const sd=$('#side');MENU.min=v;sd.classList.toggle('min',v);const b=$('#mcol');b.dataset.t=v?'Abrir menú':'Contraer menú';b.title=v?'':'Contraer menú';b.setAttribute('aria-label',b.dataset.t);b.setAttribute('aria-expanded',!v);$('#mtip').classList.remove('on');
+ if(inicio)return;LS.set('menu_min',v);setTimeout(()=>dispatchEvent(new Event('resize')),260)} // los gráficos se ajustan al nuevo ancho
+// pendientes por revisar, siempre al día
+function alDia(){const b=$('#side').querySelector('.bdg');if(!ME||!b)return;const n=(S.actividades||[]).filter(a=>a.estado==='Pendiente').length;b.textContent=n>99?'99+':n;b.title=n+' pendientes de revisar';b.hidden=!n}
 new MutationObserver(()=>{clearTimeout(window._md);window._md=setTimeout(alDia,60)}).observe($('#main'),{childList:true,subtree:true});
-addEventListener('resize',()=>ubicaActivo());document.fonts?.ready.then(()=>ubicaActivo());
-addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&ME&&!$('#dlg').open){e.preventDefault();if(matchMedia('(max-width:900px)').matches)$('#side').classList.add('open');else if(MENU.min)contraer(false);$('#mq').focus()}});
 function go(){const rs=rutas();let h=location.hash.slice(1);if(!rs.find(r=>r[0]===h))h=rs[0]?.[0];if(!h)return;menu(h);$('#side').classList.remove('open');
  const m=$('#main');m.dataset.mod=(h.split('-')[1]||'');m.dataset.finca=h.startsWith('platano')?'platano':h.startsWith('palma')?'palma':'';window.scrollTo(0,0);
  if(h==='panel')return vPanel(m);if(h==='inicio')return vInicio(m);if(h==='estadisticas')return vEst(m);if(h==='revision')return vRevision(m);if(h==='usuarios')return vUsuarios(m);if(h==='catalogos')return vCatalogos(m);
  const [f,mod]=h.split('-');({act:vAct,pagos:vPagos,polin:vPolin,jenf:vJEnf,jres:vJRes,prod:vProdPalma,costos:vCostos,ctrl:vCtrl,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
-addEventListener('hashchange',go);$('#mb').onclick=()=>{$('#side').classList.toggle('open');ubicaActivo()};
+addEventListener('hashchange',go);$('#mb').onclick=()=>{$('#side').classList.toggle('open')};
 $('#main').addEventListener('click',()=>$('#side').classList.remove('open')); // en el celular, tocar fuera cierra el menú
 
 /* ============ sesión ============ */
