@@ -78,11 +78,11 @@ const S={};let ME=null;
 const LS={get(k){try{return JSON.parse(localStorage.getItem('insuplat_v1_'+k))}catch(e){return null}},set(k,v){try{localStorage.setItem('insuplat_v1_'+k,JSON.stringify(v));return true}catch(e){toast('No se pudo guardar en este navegador');return false}}};
 const errRed=()=>Object.assign(new Error('Sin internet: no hubo respuesta del sistema.'),{red:true});
 const errSes=()=>Object.assign(new Error('Su sesión venció.'),{ses:true});
-const SB={tok:null,
+const SB={tok:null,curso:0,fin:0,
  h(){return {apikey:CFG.supabaseKey,Authorization:'Bearer '+CFG.supabaseKey,'x-insuplat-token':this.tok||'','Content-Type':'application/json','Accept-Profile':CFG.esquema,'Content-Profile':CFG.esquema,Prefer:'return=representation'}},
  // Un error con .red es «no hubo respuesta del servidor» (sin internet, señal muy débil o servicio caído); con .ses, «la sesión venció».
- async q(path,{ms=60000,...opt}={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);let r,tx;
-  try{r=await fetch(CFG.supabaseUrl+'/rest/v1/'+path,{...opt,headers:this.h(),signal:c.signal});tx=await r.text()}catch(e){throw errRed()}finally{clearTimeout(t)}
+ async q(path,{ms=60000,...opt}={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);let r,tx;this.curso++;
+  try{r=await fetch(CFG.supabaseUrl+'/rest/v1/'+path,{...opt,headers:this.h(),signal:c.signal});tx=await r.text()}catch(e){throw errRed()}finally{clearTimeout(t);this.curso--;this.fin=Date.now()}
   if([408,429,502,503,504].includes(r.status)||r.status>=520)throw errRed();
   if(!r.ok)throw Object.assign(new Error(tx),{status:r.status});
   if(!tx)return null;try{return JSON.parse(tx)}catch(e){throw errRed()}}, // una red wifi con página de ingreso responde HTML
@@ -2370,12 +2370,32 @@ async function instalar(){const ev=window.INSTALAR;
 addEventListener('instalable',botonInstalar);addEventListener('appinstalled',()=>{window.INSTALAR=null;document.querySelectorAll('[data-inst]').forEach(b=>b.hidden=true);toast('Insuplat quedó instalada. Ábrala desde su ícono')});
 // Pide al equipo no borrar los registros pendientes por falta de espacio (solo en la app instalada: en ella no molesta con preguntas).
 if(INSTALADA())navigator.storage?.persist?.().catch(()=>{});
-// La app instalada puede quedar abierta días sin recargarse: al volver a ella, compara su versión con la publicada.
-const verDe=t=>(/Versión (\d[\d.]*)/.exec(t)||[])[1];let VISTO=Date.now();
-async function buscaVersion(){if(document.hidden||navigator.onLine===false||Date.now()-VISTO<600000)return;VISTO=Date.now();
- try{const r=await fetch('index.html',{cache:'no-cache'});if(!r.ok)return;const v=verDe(await r.text());if(v&&v!==verDe($('#login .ver').textContent))$('#nueva').hidden=false}catch(e){}}
-document.addEventListener('visibilitychange',buscaVersion);setInterval(buscaVersion,900000);
+// Actualización automática: la página puede quedar abierta días sin recargarse. Cada 5 minutos, al volver a ella y al cambiar de pantalla
+// compara su versión con la publicada. Si hay una nueva, la carga sola al cambiar de pantalla o tras 2 minutos sin uso; nunca con una
+// ventana abierta, algo escrito sin guardar o un envío en curso. Lo guardado sin internet (COLA) y la sesión no se pierden al recargar.
+const verDe=t=>(/Versión (\d[\d.]*)/.exec(t)||[])[1],MIVER=verDe($('#login .ver').textContent);
+const ACT={v:'',lista:false,visto:Date.now(),uso:Date.now(),sucio:false,cargando:false};
+// La versión nueva está lista cuando sw.js ya guardó todos sus archivos: así la recarga no vuelve a abrir la anterior con señal lenta.
+async function copiaLista(v){if(!navigator.serviceWorker?.controller)return true;try{const r=await caches.match('index.html');return !!r&&verDe(await r.text())===v}catch(e){return true}}
+const ocupada=()=>$('#dlg').open||ENTRANDO||RED.enviando||SB.curso>0||Date.now()-SB.fin<3000;
+const escribiendo=()=>ACT.sucio||(!ME&&!!($('#lc').value||$('#lp').value));
+// Un solo intento automático por versión cada 10 minutos, para no recargar en círculo si algo falla.
+function intento(v){try{const x=JSON.parse(sessionStorage.getItem('insuplat_act')||'null');if(x&&x.v===v&&Date.now()-x.t<600000)return false;sessionStorage.setItem('insuplat_act',JSON.stringify({v,t:Date.now()}));return true}catch(e){return false}}
+function actualizaSola(){if(!ACT.lista||ACT.cargando||navigator.onLine===false||RED.off||ocupada()||escribiendo()||!intento(ACT.v))return false;ACT.cargando=true;location.reload();return true}
+async function buscaVersion(min=60000){if(navigator.onLine===false||Date.now()-ACT.visto<min)return;ACT.visto=Date.now();
+ try{const reg=await navigator.serviceWorker?.getRegistration();reg?.update().catch(()=>{});
+  const r=await fetch('index.html',{cache:'no-cache'});if(!r.ok)return;const v=verDe(await r.text());if(!v)return;
+  if(v===MIVER){ACT.v='';ACT.lista=false;$('#nueva').hidden=true;return}
+  ACT.v=v;$('#nueva').hidden=false;ACT.lista=await copiaLista(v)}catch(e){}}
+async function revisaVersion(){if(ACT.v&&!ACT.lista)ACT.lista=await copiaLista(ACT.v);if(Date.now()-ACT.uso>120000)actualizaSola()}
+['pointerdown','keydown','wheel','touchmove','input'].forEach(t=>addEventListener(t,()=>{ACT.uso=Date.now()},{passive:true,capture:true}));
+$('#main').addEventListener('input',e=>{if(e.target.matches('textarea,input'))ACT.sucio=true});
+addEventListener('hashchange',e=>{ACT.sucio=false;if(actualizaSola())e.stopImmediatePropagation();else buscaVersion()},{capture:true});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;revisaVersion();buscaVersion()});
+addEventListener('online',()=>buscaVersion());
+setInterval(()=>buscaVersion(290000),300000);setInterval(revisaVersion,15000);
 $('#nueva button').onclick=()=>{if($('#dlg').open){toast('Primero guarde o cierre la ventana abierta');return}location.reload()};
+try{const x=JSON.parse(sessionStorage.getItem('insuplat_act')||'null');if(x&&x.v===MIVER){sessionStorage.removeItem('insuplat_act');setTimeout(()=>toast('Insuplat se actualizó a la versión '+MIVER),1500)}}catch(e){}
 
 /* ============ arranque ============ */
 botonInstalar();
