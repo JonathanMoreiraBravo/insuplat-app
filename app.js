@@ -29,7 +29,7 @@ function cedulaValida(c){c=String(c).trim();if(!/^\d{10}$/.test(c))return false;
 const COMUN={formasPago:['Transferencia','Efectivo','Cheque','Depósito'],
  clasificaciones:['1. Costo Directo','2. Costo Indirecto'],
  tiposCosto:['1.1. Mano de obra','1.2. Insumos agrícolas','1.3. Materiales de producción','1.4. Maquinaria y equipos','1.5. Riego','1.6. Transporte','1.7. Servicios','2.1. Administración','2.2. Servicios básicos','2.3. Depreciación','2.4. Mantenimiento de infraestructura','2.5. Seguridad','2.6. Transporte interno','2.7. Otros gastos generales'],
- responsablesCosto:['Luis Zambrano','Pamela Torres','Ximena Burgos','Insuplat'],
+ responsablesCosto:['Luis Zambrano','Pamela Torres','Jimena Burgos','Insuplat'],
  comprobantes:['Transferencia','Efectivo','Cheque','Recibo','Sin comprobante'],documentos:['Factura','Nota de venta','Boletos o tickets','Liquidación de compra','Sin comprobante'],
  medidas:['Gal','Gr','Kg','Lt','Sac','Fda','Unidad','Ninguno']};
 const CAT0={
@@ -381,6 +381,190 @@ function go(){const rs=rutas();let h=location.hash.slice(1);if(!rs.find(r=>r[0]=
  const [f,mod]=h.split('-');({act:vAct,pagos:vPagos,polin:vPolin,jenf:vJEnf,jres:vJRes,prod:vProdPalma,costos:vCostos,ctrl:vCtrl,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
 addEventListener('hashchange',go);$('#mb').onclick=()=>{$('#side').classList.toggle('open')};
 $('#main').addEventListener('click',()=>$('#side').classList.remove('open')); // en el celular, tocar fuera cierra el menú
+
+/* ============ Subir Excel · Control de actividades diarias ============
+   La asistente sube el Excel de la finca (es acumulado: siempre trae todo desde el principio), se compara con lo que ya hay
+   en el sistema y solo entra lo que falta. Reglas:
+   - Una fila que ya está no se vuelve a guardar, así que no se duplica ni descuenta el inventario otra vez.
+   - Lo corregido en el sistema no se pisa: cada registro recuerda en «xl» lo que decía el Excel la última vez, y solo se propone
+     un cambio si el Excel cambió desde entonces. Una celda vacía o en 0 nunca borra un dato del sistema.
+   - Nada se borra. Todo se muestra antes de guardar con «Actualizar». */
+const XL_INICIO='2026-11-30'; // lo anterior se vació del sistema al arrancar: no se vuelve a cargar
+const XL_ENFUNDE=0.17;        // pago por cinta colocada; el Excel trae el enfunde sin pago
+const XL_ORIGEN={palma:'Excel Golondrinas',platano:'Excel Quinindé'};
+const xr=(v,n=4)=>{const p=10**n;return Math.round((typeof v==='number'?v:num(v))*p+1e-7)/p};
+const xErr=m=>Object.assign(new Error(m),{xl:true});
+
+/* --- lectura del archivo .xlsx (un zip con hojas XML) --- */
+async function xlZip(buf){const dv=new DataView(buf),u8=new Uint8Array(buf);let e=-1;
+ for(let i=buf.byteLength-22;i>=0&&i>buf.byteLength-66000;i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+ if(e<0)throw xErr('Ese archivo no es un Excel .xlsx. Ábralo en Excel y use «Guardar como» › «Libro de Excel (.xlsx)».');
+ if(typeof DecompressionStream==='undefined')throw xErr('Este navegador es muy antiguo para leer el Excel. Actualícelo o use Chrome.');
+ const dir=new Map(),td=new TextDecoder();let p=dv.getUint32(e+16,true);
+ for(let n=dv.getUint16(e+10,true);n>0;n--){const nl=dv.getUint16(p+28,true);dir.set(td.decode(u8.subarray(p+46,p+46+nl)),{m:dv.getUint16(p+10,true),c:dv.getUint32(p+20,true),o:dv.getUint32(p+42,true)});p+=46+nl+dv.getUint16(p+30,true)+dv.getUint16(p+32,true)}
+ return async n=>{const f=dir.get(n);if(!f)return null;const i=f.o+30+dv.getUint16(f.o+26,true)+dv.getUint16(f.o+28,true),b=u8.subarray(i,i+f.c);
+  const t=f.m===0?td.decode(b):await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();return new DOMParser().parseFromString(t,'application/xml')}}
+const xT=(n,t)=>[...n.getElementsByTagNameNS('*',t)];
+const xCol=r=>[...r.replace(/\d+/g,'')].reduce((a,c)=>a*26+c.charCodeAt(0)-64,0);
+const xTexto=n=>xT(n,'t').filter(t=>t.parentNode.localName!=='rPh').map(t=>t.textContent).join('');
+const xFecha=v=>{if(typeof v==='number')return v>30000&&v<80000?new Date(Math.round((Math.floor(v)-25569)*864e5)).toISOString().slice(0,10):'';
+ const m=/^\s*(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/.exec(v||'')||null;if(m&&+m[2]<=12&&+m[1]<=31)return m[3]+'-'+pad(m[2])+'-'+pad(m[1]);return /^\d{4}-\d\d-\d\d/.test(v||'')?v.slice(0,10):''};
+// Devuelve las filas de la hoja de actividades: [{fila, fecha, sub, lote, …}] con los valores tal como están escritos.
+async function xlLee(buf,f){const z=await xlZip(buf),wb=await z('xl/workbook.xml');if(!wb)throw xErr('Ese archivo no es un Excel de actividades (.xlsx).');
+ const rel=new Map(xT(await z('xl/_rels/workbook.xml.rels'),'Relationship').map(r=>[r.getAttribute('Id'),r.getAttribute('Target')]));
+ const ss=await z('xl/sharedStrings.xml'),S_=ss?xT(ss,'si').map(xTexto):[];const cual={palma:/golondrin|palma/i,platano:/quinind|pl[aá]tano/i};let otra='';
+ for(const h of xT(wb,'sheet')){const id=[...h.attributes].find(a=>a.localName==='id'&&a.name!=='id')?.value,t=rel.get(id)||'';const x=await z(t[0]==='/'?t.slice(1):'xl/'+t);if(!x)continue;
+  let H=null,tit=h.getAttribute('name')||'',ant=0;const out=[];
+  for(const r of xT(x,'row')){const n=+r.getAttribute('r')||ant+1;ant=n;if(!H&&n>15)break;const v={};let k=0;
+   for(const c of xT(r,'c')){const a=c.getAttribute('r');k=a?xCol(a):k+1;const ty=c.getAttribute('t'),w=xT(c,'v')[0]?.textContent;
+    const val=ty==='inlineStr'?xTexto(c):w==null?null:ty==='s'?S_[+w]:ty==='str'||ty==='e'?w:ty==='b'?+w:+w;if(val!=null&&val!=='')v[k]=val}
+   if(!H){const L=Object.entries(v).map(([k,t])=>[+k,normM(t)]),g=(q,i=0)=>L.filter(([,t])=>q.test(t))[i]?.[0];
+    const c={fecha:g(/^fecha/),sub:g(/^finca/),lote:g(/^lote/),trabajador:g(/trabajador/),actividad:g(/^actividad/),jornal:g(/^jornal/),precio:g(/^precio/),bono:g(/^bono/),cant:g(/^cant/),rend:g(/^rendimiento/),cantMat:g(/^cant/,1),medida:g(/^medida/),material:g(/^material/),obs:g(/^observ/)};
+    if(c.fecha&&c.trabajador&&c.actividad&&c.jornal&&c.precio&&c.material)H=c;else tit+=' '+Object.values(v).join(' ');continue}
+   const o={fila:n};for(const q in H)if(H[q]!=null&&v[H[q]]!==undefined)o[q]=v[H[q]];out.push(o)}
+  if(!H)continue;
+  if(cual[f].test(tit))return out;otra=Object.keys(cual).find(q=>cual[q].test(tit))||otra||'?'}
+ throw xErr(FINCAS[otra]?`Este Excel es de Finca ${FINCAS[otra].n}. Súbalo en el menú de Finca ${FINCAS[otra].n}.`:`No encontré la hoja «${f==='palma'?'GOLONDRINAS':'QUININDE'}» con las columnas Fecha, Lote, Nombre trabajador, Actividad, Jornal y Precio. Revise que sea el Excel de control de actividades.`)}
+
+/* --- de fila del Excel a registro del sistema --- */
+const xNada=v=>['','ninguno','s/n','sn'].includes(normM(v));
+const xTxt=v=>String(v??'').replace(/\s+/g,' ').trim();
+const xMedidaDe=m=>/\(kg\)/i.test(m)?'Kg':/\b(fda|funda)\b/i.test(m)?'Fda':/\(l\)|\blitro\b|\bl\b/i.test(m)?'Lt':/sacos?\b|25 ?kg/i.test(m)?'Sac':'Ninguno';
+const xCorb=u=>/^(7\.5|4\.3)\./.test(u.actividad||'');
+// En Plátano las cuadrillas repiten filas iguales y las cintas del embarque son un conteo: eso se guarda sin mover inventario.
+const xDescuenta=(f,u)=>f==='palma'||esEnfunde(u)||xCorb(u)||(!/^(7\.1|5\.3)\./.test(u.actividad)&&matsDe(u).some(x=>num(x.cantMat)>0));
+function xlUnidades(f,filas){const c=CAT(f),A=(S.actividades||[]).filter(a=>a.finca===f),av={incompletas:[],fechas:[],pago:[],nuevos:new Set(),lotes:[],kg:[],viejas:0};
+ const canon=(...ls)=>{const m=new Map();ls.flat().forEach(x=>{const k=normM(x);if(k&&!m.has(k))m.set(k,x)});return v=>{v=xTxt(v);return m.get(normM(v))||v}};
+ const cT=canon(c.trabajadores,A.map(a=>a.trabajador)),cA=canon(c.actividades,A.map(a=>a.actividad)),cM=canon(c.materiales),cR=canon(c.rendimientos),cMe=canon(c.medidas),cS=canon(c.subfincas);
+ const conocidos=new Set([...c.trabajadores,...A.map(a=>a.trabajador)].map(normM)),hoy=today(),U=[];let ultima='';
+ for(const r of filas){const t=xTxt(r.trabajador),ac=xTxt(r.actividad),algo=t||ac||num(r.jornal)||num(r.cant)||num(r.cantMat)||!xNada(r.obs)||!xNada(r.material);if(!algo||/^(sub)?total$/i.test(t||ac)||(!r.fecha&&/total/i.test(t+ac)))continue;const fecha=xFecha(r.fecha);
+  if(!fecha){av.incompletas.push([r.fila,'sin fecha válida',xTxt([t,ac].join(' '))]);continue}
+  if(fecha<XL_INICIO){if(ultima)av.fechas.push([r.fila,fecha,'es anterior a la de las filas de arriba']);else av.viejas++;continue}
+  ultima=fecha;if(fecha>hoy){av.fechas.push([r.fila,fecha,'todavía no llega']);continue}
+  if(!t||!ac){av.incompletas.push([r.fila,!t&&!ac?'sin trabajador ni actividad':!t?'sin trabajador':'sin actividad',fdate(fecha)+' '+xTxt([t,ac,xNada(r.obs)?'':r.obs].join(' '))]);continue}
+  const u={fila:r.fila,filas:[r.fila],fecha,lote:xTxt(r.lote),trabajador:cT(t),actividad:cA(ac),jornal:xr(r.jornal),precio:xr(r.precio,5),bono:xr(r.bono,2),cant:xr(r.cant),rend:xNada(r.rend)?'Ninguno':cR(r.rend),cantMat:xr(r.cantMat),
+   material:xNada(r.material)?'Ninguno':cM(r.material),medida:'Ninguno',otrosMat:[],obs:xNada(r.obs)?'':xTxt(r.obs),notas:[]};
+  const lm=/^(\d+)[ ,]?(20\d\d)$/.exec(u.lote);if(f==='platano'&&lm){u.lote=lm[1]+'.'+lm[2];u.notas.push('Lote corregido: el Excel decía '+xTxt(r.lote))}
+  if(u.lote&&!c.lotes.includes(u.lote))av.lotes.push([r.fila,'Fila '+r.fila+': '+u.lote]);
+  u.sub=xNada(r.sub)?(f==='palma'?c.subfincas[0]:c.subfincas.find(s=>s.endsWith(u.lote.slice(-4)))||'Finca 2025'):cS(r.sub);
+  if(f==='palma'){if(sinMaterial(u.material))u.cantMat=0;else u.medida=xMedidaDe(u.material)}
+  else{const me=normM(r.medida);if(/^(cc|ml|c\.c\.?)$/.test(me)||/\d\s*(cc|ml)\b/i.test(r.cantMat)){u.notas.push(nf(u.cantMat)+' CC del Excel pasado a litros');u.cantMat=xr(u.cantMat/1000);u.medida='Lt'}else u.medida=xNada(me)?'Ninguno':cMe(r.medida);
+   if(u.medida==='Lt'&&u.cantMat>=100){u.notas.push('El Excel decía '+nf(u.cantMat)+' Lt; se tomó como CC y se pasó a litros');u.cantMat=xr(u.cantMat/1000)}
+   if(/^4\.1\./.test(u.actividad)&&/^cinta/i.test(u.material)){u.notas.push('El Excel tenía la actividad 4.1');u.actividad=c.actividades.find(x=>/^7\.4\./.test(x))||u.actividad}
+   if(/^7\.1\./.test(u.actividad)&&!u.cant&&u.cantMat){u.cant=u.cantMat;u.rend='Racimos';u.notas.push('Racimos tomados de la cantidad de cinta')}
+   if(sinMaterial(u.material)&&!/^7\.1\./.test(u.actividad)){u.cantMat=0;u.medida='Ninguno'}}
+  if(esTodo(u.trabajador)&&(u.jornal*u.precio||u.bono))av.pago.push(r.fila);
+  if(f==='palma'&&/^cosecha/i.test(u.actividad)&&u.rend==='Kg'&&u.cant&&Math.abs(u.jornal*1000-u.cant)>1)av.kg.push([r.fila,`Fila ${r.fila}: dice ${nf(u.cant)} kg, pero se paga ${nf(u.jornal)} toneladas`]);
+  if(!conocidos.has(normM(u.trabajador)))av.nuevos.add(u.trabajador);
+  U.push(u)}
+ // Filas iguales (misma fecha, lote, actividad y trabajador) que descuentan inventario se unen en un solo registro, con todos sus materiales.
+ const m=new Map(),out=[];
+ for(const u of U){let q=u;if(f==='platano'&&/^4\.1\./.test(u.actividad)&&/corbat/i.test(u.material))q={...u,actividad:c.actividades.find(x=>/^7\.4\./.test(x))||u.actividad};
+  const k=claveAct({...q,finca:f}),d=xDescuenta(f,u),y=d&&m.get(k);
+  if(!y){out.push(u);if(d)m.set(k,u);continue}
+  const tot=y.jornal*y.precio+u.jornal*u.precio;if(u.jornal&&u.precio!==y.precio&&y.jornal+u.jornal)y.precio=xr(tot/(y.jornal+u.jornal),5);
+  y.jornal=xr(y.jornal+u.jornal);y.bono=xr(y.bono+u.bono,2);if(u.cant&&(!y.cant||y.rend===u.rend)){y.cant=xr(y.cant+u.cant);y.rend=u.rend}
+  if(!sinMaterial(u.material)){if(sinMaterial(y.material))Object.assign(y,{material:u.material,cantMat:u.cantMat,medida:u.medida});else{const w=[y,...y.otrosMat].find(x=>normM(x.material)===normM(u.material)&&x.medida===u.medida);if(w)w.cantMat=xr(w.cantMat+u.cantMat);else y.otrosMat.push({material:u.material,cantMat:u.cantMat,medida:u.medida})}}
+  if(u.obs&&!y.obs.includes(u.obs))y.obs=[y.obs,u.obs].filter(Boolean).join(' + ');y.notas.push(...u.notas);y.filas.push(u.fila)}
+ out.forEach(u=>{u.notas=uniq(u.notas);u.xl=xVal(u)});return {U:out,av}}
+
+/* --- comparación con el sistema --- */
+const XC={fecha:'Fecha',lote:'Lote',trabajador:'Trabajador',actividad:'Actividad',jornal:'Jornal',precio:'Precio',bono:'Bono',cant:'Cantidad',mat:'Material',obs:'Observaciones'};
+const xMed=m=>{const k=normM(m);return ['','ninguno','unidad','fda','funda'].includes(k)?'':k};
+const xVal=a=>({fecha:a.fecha||'',lote:String(a.lote||''),trabajador:normM(a.trabajador),actividad:normM(a.actividad),jornal:xr(a.jornal),precio:xr(a.precio,5),bono:xr(a.bono,2),cant:num(a.cant)?xr(a.cant)+' '+(xNada(a.rend)?'':normM(a.rend)):'',
+ mat:matsDe(a).filter(x=>num(x.cantMat)).map(x=>normM(x.material)+' '+xr(x.cantMat,2)+xMed(x.medida)).sort().join(' + '),obs:xNada(a.obs)?'':normM(a.obs)});
+const xIgual=(k,a,b)=>k==='cant'?a===b||(!!a&&!!b&&parseFloat(a)===parseFloat(b)&&(a.endsWith(' ')||b.endsWith(' '))):k==='precio'?Math.abs(a-b)<.0006:k==='jornal'||k==='bono'?Math.abs(a-b)<.006:a===b;
+const xMismo=(a,b)=>Object.keys(XC).every(k=>xIgual(k,a[k]??'',b[k]??''));
+// Qué cambió en el Excel respecto a lo guardado. v: valores del registro; b: lo que decía el Excel la última vez (si se sabe).
+function xDif(u,r){const v=xVal(r),b=r.xl,d=[];let auto=true;for(const k in XC){const n=u.xl[k];if(xIgual(k,n,v[k]))continue;if(b){if(xIgual(k,n,b[k]))continue;if(!xIgual(k,v[k],b[k])&&v[k])auto=false}else{if(!n)continue;if(v[k]||['cant','mat'].includes(k))auto=false}d.push(k)}
+ return {k:d,auto:auto&&d.length>0}}
+const xFilaDe=(f,r)=>{const n=parseInt(r.filaExcel);return n?n+(f==='palma'?4:0):0}; // en Palma se guardó el N° de la primera columna (fila − 4)
+function xlCompara(f,U){const R=(S.actividades||[]).filter(a=>a.finca===f&&a.fecha>=XL_INICIO).map(r=>({r,v:xVal(r),u:null})),pares=new Map();
+ const une=(u,x)=>{x.u=u;pares.set(u,x.r)},libres=()=>U.filter(u=>!pares.has(u)),K=v=>[v.fecha,v.lote,v.actividad,v.trabajador].join('|');
+ const paso=(clU,clR,ok)=>{const m=new Map();R.forEach(x=>{if(x.u)return;const k=clR(x);if(k){if(!m.has(k))m.set(k,[]);m.get(k).push(x)}});
+  libres().sort((a,b)=>xDescuenta(f,b)-xDescuenta(f,a)).forEach(u=>{const L=(m.get(clU(u))||[]).filter(x=>!x.u&&(!ok||ok(u,x)));if(!L.length)return;
+   const pt=x=>xDif(u,x.r).k.length*2+(xDescuenta(f,u)===(x.r.creadoPor==='Histórico Excel')?1:0)+(xFilaDe(f,x.r)===u.fila?0:.5);une(u,L.map(x=>[pt(x),x]).sort((a,b)=>a[0]-b[0])[0][1])})};
+ paso(u=>K(u.xl),x=>x.r.xl&&K(x.r.xl),(u,x)=>xMismo(u.xl,x.r.xl));                   // el Excel dice lo mismo que la última vez
+ paso(u=>K(u.xl),x=>K(x.v),(u,x)=>!xDif(u,x.r).k.length);                           // el registro es igual a la fila
+ paso(u=>K(u.xl),x=>K(x.v));                                                        // misma fecha, lote, actividad y trabajador
+ paso(u=>K(u.xl),x=>x.r.xl&&K(x.r.xl));                                             // lo mismo, si en el sistema se cambió uno de esos datos
+ paso(u=>u.fila,x=>xFilaDe(f,x.r),(u,x)=>{const a=u.xl,b=x.v,t=a.trabajador===b.trabajador,c=a.actividad===b.actividad;return a.fecha===b.fecha?t||c:t&&c&&a.jornal===b.jornal&&a.cant===b.cant}); // misma fila del Excel con un dato corregido
+ paso(u=>[u.fecha,u.xl.trabajador,u.xl.actividad].join('|'),x=>[x.v.fecha,x.v.trabajador,x.v.actividad].join('|'),(u,x)=>!!((u.xl.cant&&u.xl.cant===x.v.cant)||(u.xl.mat&&u.xl.mat===x.v.mat))); // cambió el lote
+ // La base no acepta dos registros que descuenten inventario con la misma fecha, lote, actividad y trabajador.
+ const hay=new Set((S.actividades||[]).filter(a=>a.finca===f&&a.creadoPor!=='Histórico Excel').map(claveAct)),repite=u=>xDescuenta(f,u)&&hay.has(claveAct({...u,finca:f}));
+ const choques=libres().filter(repite),nuevos=libres().filter(u=>!repite(u)),cambios=[],iguales=[];pares.forEach((r,u)=>{const d=xDif(u,r);d.k.length?cambios.push({u,r,...d}):iguales.push(u)});
+ const fs=new Set(nuevos.map(u=>u.fecha)),sueltos=R.filter(x=>!x.u&&fs.has(x.r.fecha)).map(x=>x.r);
+ const ult=xUltima(f);nuevos.sort((a,b)=>(b.fecha>ult)-(a.fecha>ult)||a.fecha.localeCompare(b.fecha)||a.fila-b.fila); // primero lo posterior a la última fecha ingresada
+ return {nuevos,cambios,iguales,sueltos,choques}}
+// Registro que se guarda a partir de una fila nueva.
+function xlRegistro(f,u,pEnf,arch){const n=[...u.notas];let {jornal,precio}=u;const cintas=sum(cintasDe(u),x=>x.cantMat);
+ if(xEnfSinPago(f,u)&&pEnf>0){jornal=cintas;precio=pEnf;n.push('Enfunde sin pago en el Excel: se puso $ '+String(pEnf).replace('.',',')+' por cinta')}
+ const total=r2(jornal*precio+u.bono),falta=!esTodo(u.trabajador)&&!total&&!xCorb(u);if(falta)n.push(XL_FALTA);
+ const o={finca:f,fecha:u.fecha,sub:u.sub,lote:u.lote,trabajador:u.trabajador,actividad:u.actividad,jornal,precio,bono:u.bono,total,cant:u.cant,rend:u.rend,cantMat:u.cantMat,medida:u.medida,material:u.material,otrosMat:u.otrosMat,obs:u.obs,
+  estado:falta?'Observado':'Revisado',nota:n.join('. '),filaExcel:u.filas.map(x=>f==='palma'?x-4:x).join(','),creadoPor:xDescuenta(f,u)?XL_ORIGEN[f]:'Histórico Excel',subidoPor:ME.nombre,archivo:arch,xl:u.xl};
+ return conConsumo(o,o.creadoPor==='Histórico Excel'?o:undefined)}
+const XL_FALTA='Falta el pago en el Excel';
+const xEnfSinPago=(f,u)=>f==='platano'&&esEnfunde(u)&&!esTodo(u.trabajador)&&!(u.jornal*u.precio)&&!u.bono&&sum(cintasDe(u),x=>x.cantMat)>0;
+// Cambio aceptado sobre un registro que ya existe: solo los datos que cambiaron en el Excel.
+function xlParche(u,r,ks){const p={xl:u.xl};ks.forEach(k=>{if(k==='cant')Object.assign(p,{cant:u.cant,rend:u.rend});else if(k==='mat')Object.assign(p,{material:u.material,cantMat:u.cantMat,medida:u.medida,otrosMat:u.otrosMat});else p[k]=u[k]});
+ const n={...r,...p};p.total=r2(num(n.jornal)*num(n.precio)+num(n.bono));if(p.total&&String(r.nota||'').includes(XL_FALTA)){p.nota=r.nota.replace(XL_FALTA,'').replace(/(^|\. )$/,'').trim();if(r.estado==='Observado')p.estado='Revisado'}
+ return {...p,consumos:conConsumo(n,r).consumos}}
+const xVer=(o,k)=>k==='fecha'?fdate(o.fecha):k==='cant'?(num(o.cant)?nf(o.cant)+' '+(xNada(o.rend)?'':o.rend):'vacío'):k==='mat'?matTxt(o)||'ninguno':k==='precio'||k==='bono'?precio4(o[k]):k==='jornal'?nf(o[k],4):String(o[k]||'vacío');
+
+/* --- fechas: lo último ingresado, hasta dónde llega el Excel y hoy --- */
+const xUltima=f=>(S.actividades||[]).reduce((m,a)=>a.finca===f&&a.fecha>m&&a.fecha<=today()?a.fecha:m,'');
+const xMas=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const xDia=s=>diaDe(s)+' '+fdate(s);
+// Días de trabajo (sin domingos) desde la última fecha ingresada hasta ayer que el Excel no trae.
+function xFaltan(ult,U){const hay=new Set(U.map(u=>u.fecha)),o=[];if(ult)for(let d=xMas(ult,1);d<today()&&o.length<60;d=xMas(d,1))if(pd(d).getDay()&&!hay.has(d))o.push(d);return o}
+function xFechas(ult,exc,U){const F=xFaltan(ult,U);return `<div class="xl-fe"><span>Última fecha ingresada en el sistema<b>${ult?xDia(ult):'ninguna'}</b></span><span>El Excel llega hasta<b>${exc?xDia(exc):'—'}</b></span><span>Hoy es<b>${xDia(today())}</b></span></div>${exc&&ult&&exc<=ult?'<p class="note">Este Excel no trae días posteriores a la última fecha ingresada. Revise si es el más reciente.</p>':''}${F.length?`<p class="note">El Excel no trae actividades de: <b>${F.map(xDia).join(', ')}</b>. Si esos días se trabajó, complételos en el Excel y vuelva a subirlo.</p>`:''}`}
+
+/* --- ventana --- */
+function subirExcel(f,re){const ult=xUltima(f);
+ modal('Subir Excel · '+FINCAS[f].n,`<p class="note">Suba el Excel de control de actividades de <b>Finca ${esc(FINCAS[f].n)}</b> completo, como lo lleva siempre. El sistema lo compara con lo que ya tiene y le muestra lo que falta. Nada se guarda hasta que pulse <b>Actualizar</b>.</p>${ult?`<p>Última fecha ingresada: <b>${xDia(ult)}</b>. Hoy es ${xDia(today())}.</p>`:''}
+ <label class="xl-f">Archivo de Excel (.xlsx)<input type="file" id="xf" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><div id="xo" aria-live="polite"></div>`,[]);
+ $('#xf').onchange=async e=>{const a=e.target.files[0],o=$('#xo');if(!a)return;e.target.disabled=true;o.innerHTML='<p class="mute">Leyendo el Excel y comparando con el sistema…</p>';
+  try{const filas=await xlLee(await a.arrayBuffer(),f);await xlTrae();if(o.isConnected)xlMuestra(f,re,filas,a.name)}
+  catch(x){console.error(x);if(o.isConnected){o.innerHTML=`<p class="err" role="alert">${esc(x.xl?x.message:x.red?'Sin internet. Para subir el Excel hace falta conexión.':x.ses?'Su sesión venció. Cierre esta ventana y pulse «Escribir clave».':'No se pudo leer el Excel: '+x.message)}</p>`;e.target.disabled=false;e.target.value=''}}}}
+// Siempre se compara con lo último de la base: si no se pudo traer, no se sigue.
+async function xlTrae(){if(CFG.modo!=='supabase')return;if(RED.vencida)throw errSes();if(COLA.mia().length)throw xErr('En este equipo hay registros sin enviar. Espere a que se envíen y vuelva a subir el Excel.');RED.off=false;await Promise.all(['actividades','productos','movs','catalogos'].map(t=>DB.load(t,30000)))}
+const xFirma=c=>JSON.stringify([c.nuevos.map(u=>u.fila),c.cambios.map(x=>[x.u.fila,x.r.id,x.k])]);
+function xlMuestra(f,re,filas,arch,aviso=''){const {U,av}=xlUnidades(f,filas),C=xlCompara(f,U),{nuevos,cambios,iguales,sueltos,choques}=C,enf=nuevos.filter(u=>xEnfSinPago(f,u));
+ const en=new Set([...nuevos,...cambios.map(x=>x.u)].flatMap(u=>u.filas)),de=L=>L.filter(x=>en.has(x[0])).map(x=>x[1]),pag=av.pago.filter(n=>en.has(n)),kgs=de(av.kg),lot=de(av.lotes); // solo se avisa de lo que se va a cargar o cambiar
+ const lee=()=>num($('#xp')?.value||XL_ENFUNDE),fr=u=>'fila '+u.filas.join(', '),lista=(t,L,ab)=>L.length?`<details class="xl-d" ${ab?'open':''}><summary>${t}</summary><ul>${L.map(x=>`<li>${x}</li>`).join('')}</ul></details>`:'';
+ const exc=U.reduce((m,u)=>u.fecha>m?u.fecha:m,''),ult=xUltima(f),kp=(n,t,c='')=>`<div class="card kpi ${c}"><b>${nf(n,0)}</b><span>${t}</span></div>`;
+ const body=`${aviso?`<p class="note">${esc(aviso)}</p>`:''}<p class="mute" style="margin-top:0">${esc(arch)}</p>${xFechas(ult,exc,U)}
+ <div class="grid xl-k">${kp(nuevos.length,nuevos.length===1?'registro nuevo':'registros nuevos')}${kp(iguales.length,'ya estaban, no se tocan')}${kp(cambios.length,cambios.length===1?'es distinto':'son distintos')}</div>
+ ${enf.length?`<label class="xl-p">Pago del enfunde por cinta ($)<input id="xp" type="number" step="0.01" min="0" value="${XL_ENFUNDE}"></label><p class="small mute">El Excel trae ${plural(enf.length,'enfunde','enfundes')} sin pago; se paga este valor por cada cinta colocada.</p>`:''}
+ ${nuevos.length?`<h3>Registros nuevos</h3><p class="small mute">Se guardan los marcados. Quite la marca de los que no quiera cargar.</p><div class="tw xl-t"><table><thead><tr><th><input type="checkbox" id="xall" checked aria-label="Marcar todos"></th><th>Fila</th><th>Fecha</th><th>Lote</th><th>Trabajador</th><th>Actividad</th><th class="n">Jornal</th><th class="n">Precio</th><th class="n">Total</th><th>Cantidad</th><th>Material</th><th>Observaciones</th></tr></thead><tbody id="xn"></tbody><tfoot id="xt"></tfoot></table></div>`:''}
+ ${cambios.length?`<h3>El Excel y el sistema dicen algo distinto</h3><p class="small mute">Marque los que deben quedar como en el Excel. Los que deje sin marcar se quedan como están en el sistema y no se le vuelve a preguntar.</p><div class="xl-c">${cambios.map((x,i)=>`<label><input type="checkbox" data-c="${i}" ${x.auto?'checked':''}><span><b>${fdate(x.r.fecha)} · ${esc(x.r.trabajador)}</b> · ${esc(x.r.actividad)}${x.r.lote?' · Lote '+esc(x.r.lote):''} <span class="small mute">(${fr(x.u)})</span>${x.k.map(k=>`<br>${XC[k]}: en el sistema <b>${esc(xVer(x.r,k))}</b>, en el Excel <b>${esc(xVer(x.u,k))}</b>`).join('')}${x.r.nota?`<br><span class="small mute">Nota: ${esc(x.r.nota)}</span>`:''}${x.r.costoId&&x.k.some(k=>['jornal','precio','bono'].includes(k))?'<br><span class="small neg">Este pago ya pasó a la Matriz de costo: si lo cambia, corríjalo también allí.</span>':''}</span></label>`).join('')}</div>`:''}
+ ${nuevos.length||cambios.length?'':'<p class="note">El sistema ya tiene todo lo que trae este Excel. No hay nada que actualizar.</p>'}
+ <div id="xs" class="stk"></div>
+ ${lista('Revise: ya hay registros de esos días que no están en el Excel ('+sueltos.length+')',sueltos.map(r=>`${fdate(r.fecha)} · ${esc(r.trabajador)} · ${esc(r.actividad)}${r.lote?' · Lote '+esc(r.lote):''} · ${money(r.total)} (registró ${esc(r.creadoPor||'')})`),true)}
+ ${lista('No se cargan porque ya hay un registro con la misma fecha, lote, actividad y trabajador ('+choques.length+'): corríjalo con el botón «Actualizar» de la pantalla',choques.map(u=>`Fila ${u.filas.join(', ')}: ${fdate(u.fecha)} · ${esc(u.trabajador)} · ${esc(u.actividad)}`),true)}
+ ${lista('Nombres que el sistema no conoce ('+av.nuevos.size+'): revise que estén bien escritos',[...av.nuevos].map(esc),true)}
+ ${lista('Lotes que no están en la lista ('+lot.length+')',lot.map(esc),true)}
+ ${lista('Cosechas donde los kilos no calzan con el pago ('+kgs.length+')',kgs.map(esc),true)}
+ ${lista('Filas de «Todo el personal» con pago ('+pag.length+')',pag.map(n=>'Fila '+n),true)}
+ ${lista('Fechas que no se cargan ('+av.fechas.length+')',av.fechas.map(([n,d,t])=>`Fila ${n}: ${fdate(d)} ${t}`),true)}
+ ${lista('Filas incompletas, no se cargan ('+av.incompletas.length+')',av.incompletas.map(([n,t,d])=>`Fila ${n}: ${t}${d?' · '+esc(d):''}`))}`;
+ const quita=new Set();const marcados=()=>nuevos.filter(u=>!quita.has(u));
+ const B=[{l:'Elegir otro archivo',c:'ghost',f:()=>{subirExcel(f,re);return false}}];
+ if(nuevos.length||cambios.length)B.push({l:'Actualizar',c:f==='palma'?'pri':'pl',f:async()=>{const p=lee(),sel=new Set($$('[data-c]:checked').map(e=>+e.dataset.c)),N=marcados();
+  try{await xlTrae()}catch(x){if(x.xl){toast(x.message);return false}throw x}
+  const C2=xlCompara(f,xlUnidades(f,filas).U);if(xFirma(C2)!==xFirma(C)){xlMuestra(f,re,filas,arch,'Alguien registró actividades mientras usted revisaba. Esta es la comparación al día: revise y pulse Actualizar otra vez.');return false}
+  const ya=new Set(S.actividades.map(a=>a.id)),ids=await xlIds(f,N,ya),rows=N.map((u,i)=>({...xlRegistro(f,u,p,arch),id:ids[i]}));
+  if(rows.length)await DB.addMany('actividades',rows);let n=0;
+  for(const [i,x] of cambios.entries()){const r=S.actividades.find(a=>a.id===x.r.id);if(!r)continue;await DB.upd('actividades',r.id,sel.has(i)?xlParche(x.u,r,x.k):{xl:x.u.xl});if(sel.has(i))n++}
+  await traerStock();re();toast([rows.length?plural(rows.length,'registro nuevo','registros nuevos'):'',n?plural(n,'registro corregido','registros corregidos'):''].filter(Boolean).join(' · ')||'Listo, sin cambios en los registros')}});
+ modal('Subir Excel · '+FINCAS[f].n,body,B);
+ if(nuevos.length){const p0=()=>{const p=lee();$('#xn').innerHTML=nuevos.map((u,i)=>{const r=xlRegistro(f,u,p,arch),g=u.fecha>ult,cab=!i||g!==(nuevos[i-1].fecha>ult)?`<tr class="xl-g"><td colspan="12">${g?(ult?'Días nuevos, después del '+fdate(ult):'Todos los días'):'Faltaban en días ya ingresados, hasta el '+fdate(ult)}: ${nuevos.filter(x=>(x.fecha>ult)===g).length}</td></tr>`:'';return cab+`<tr class="${quita.has(u)?'xl-no':''}"><td><input type="checkbox" data-n="${i}" ${quita.has(u)?'':'checked'} aria-label="Cargar fila ${u.fila}"></td><td>${u.filas.join(', ')}</td><td>${fdate(u.fecha)}</td><td>${esc(u.lote)}</td><td>${esc(u.trabajador)}</td><td>${esc(u.actividad)}</td><td class="n">${nf(r.jornal)}</td><td class="n">${precio4(r.precio)}</td><td class="n">${money(r.total)}</td><td>${num(u.cant)?nf(u.cant)+' '+esc(xNada(u.rend)?'':u.rend):''}</td><td>${esc(matTxt(u))}</td><td>${esc(u.obs)}${r.nota?`<div class="small mute">${esc(r.nota)}</div>`:''}</td></tr>`}).join('');pie()};
+  const pie=()=>{const p=lee(),R=marcados().map(u=>xlRegistro(f,u,p,arch));$('#xt').innerHTML=`<tr><td></td><td colspan="7">${plural(R.length,'registro','registros')} por guardar</td><td class="n">${money(sum(R,r=>r.total))}</td><td colspan="3"></td></tr>`;const a=$('#xall');a.checked=!quita.size;a.indeterminate=!!quita.size&&quita.size<nuevos.length;
+   $('#xs').innerHTML=avisoStock(f,R.filter(r=>r.creadoPor!=='Histórico Excel'))};
+  $('#xn').onchange=e=>{const i=e.target.dataset.n;if(i===undefined)return;const u=nuevos[i];e.target.checked?quita.delete(u):quita.add(u);e.target.closest('tr').classList.toggle('xl-no',!e.target.checked);pie()};
+  $('#xall').onchange=e=>{const v=e.target.checked;nuevos.forEach(u=>v?quita.delete(u):quita.add(u));p0()};if($('#xp'))$('#xp').oninput=p0;p0()}}
+// El id sale del contenido de la fila: si dos equipos suben lo mismo a la vez, la base rechaza el segundo envío en vez de duplicar.
+async function xlIds(f,N,ya){const v=new Map(),out=[];for(const u of N){const k=JSON.stringify(u.xl),h=(await sha(f+k)).slice(0,24);let n=v.get(h)||0,id;do id='xl-'+f+'-'+h+(n?'-'+n:'');while(ya.has(id)&&++n);v.set(h,n+1);out.push(id)}return out}
 
 /* ============ sesión ============ */
 let ENTRANDO=false;
@@ -773,7 +957,7 @@ function vAct(m,f){const k='act'+f;TAB[k]=TAB[k]||'reg';
  const verGen=f==='platano'&&!can('pagos',f,false);if(TAB[k]==='gen'&&!verGen)TAB[k]='reg';const c=CAT(f);
  const re=()=>vAct(m,f);const A=S.actividades.filter(a=>a.finca===f);
  const resp=ME.rol.startsWith('resp_');
- m.innerHTML=cab(f,'act',`${can('act',f,true)?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nueva actividad</button><button class="ghost" id="actu">Actualizar</button>`:''}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+
+ m.innerHTML=cab(f,'act',`${can('act',f,true)?`<button class="${f==='palma'?'pri':'pl'}" id="nuevo">+ Nueva actividad</button><button class="ghost" id="actu">Actualizar</button>${esAsis()?'<button class="ghost" id="subx">Subir Excel</button>':''}`:''}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+
  (resp?`<p class="mute" style="margin-top:-6px">Lo que registre aquí lo revisa la asistente de producción. Puede corregir sus registros mientras estén pendientes u observados.</p>`:'')+
  tabs([['reg','Registro diario'],['trab','Resumen por trabajador'],['actv','Resumen por actividad'],['mat','Rendimiento y materiales'],...(verGen?[['gen','Reporte General']]:[])],TAB[k])+filtroHTML(k,[{k:'lote',l:'Lote',o:c.lotes},{k:'trabajador',l:'Trabajador',o:uniq(A.map(a=>a.trabajador)).sort()},{k:'actividad',l:'Actividad',o:uniq(A.map(a=>a.actividad)).sort()},{k:'estado',l:'Estado',o:['Pendiente','Observado','Revisado']},...(resp?[{k:'creadoPor',l:'Registrado por',o:uniq(A.map(a=>a.creadoPor))}]:[])])+'<div id="kp"></div><div id="out"></div>';
  const R=aplicaFiltro(A,k,['lote','trabajador','actividad','estado','creadoPor']);const out=$('#out');let cols=colsAct(false,f),rows=R,arma;
@@ -786,7 +970,7 @@ function vAct(m,f){const k='act'+f;TAB[k]=TAB[k]||'reg';
   arma=L=>[{titulo:'Rendimiento por actividad',cols:[{k:'k',l:'Actividad · unidad'},{k:'n',l:'Registros',n:1},{k:'cant',l:'Cantidad',n:1}],rows:pR(L).sort((a,b)=>b.cant-a.cant)},{titulo:'Materiales usados',cols,rows:pM(L).sort((a,b)=>b.cant-a.cant)}];
   rows=r2_;cols=[{k:'k',l:'Material'},{k:'n',l:'Registros',n:1},{k:'cant',l:'Cantidad usada',n:1}];
   out.innerHTML=`<div class="grid g2"><div><h3>Rendimiento por actividad</h3>${tabla([{k:'k',l:'Actividad · unidad'},{k:'n',l:'Registros',n:1},{k:'cant',l:'Cantidad',n:1}],r1.sort((a,b)=>b.cant-a.cant),{foot:false})}</div><div><h3>Materiales usados</h3>${tabla(cols,r2_.sort((a,b)=>b.cant-a.cant),{foot:false})}</div></div>`}
- bindTabs(m,t=>{TAB[k]=t;re()});bindFiltro(m,k,re);const n=$('#nuevo');if(n)n.onclick=()=>formAct(f,null,re);const ac=$('#actu');if(ac)ac.onclick=async()=>{ac.disabled=true;ac.textContent='Cargando…';try{await elegirActualizar(f,re)}finally{ac.disabled=false;ac.textContent='Actualizar'}};$('#exp').onclick=()=>exportar(cols,rows,'Actividades '+FINCAS[f].n);$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'act'),cols,base:porDia(enPares(R)),arma,firmas:1});
+ bindTabs(m,t=>{TAB[k]=t;re()});bindFiltro(m,k,re);const n=$('#nuevo');if(n)n.onclick=()=>formAct(f,null,re);const sx=$('#subx');if(sx)sx.onclick=()=>subirExcel(f,re);const ac=$('#actu');if(ac)ac.onclick=async()=>{ac.disabled=true;ac.textContent='Cargando…';try{await elegirActualizar(f,re)}finally{ac.disabled=false;ac.textContent='Actualizar'}};$('#exp').onclick=()=>exportar(cols,rows,'Actividades '+FINCAS[f].n);$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'act'),cols,base:porDia(enPares(R)),arma,firmas:1});
  if(TAB[k]==='gen'){const fl=FIL[k],H=R.filter(a=>a.fecha),sm=uniq(H.map(a=>lunes(a.fecha))).sort(),corta=!fl.desde&&!fl.hasta&&sm.length>2; // sin fechas elegidas: las dos últimas semanas
   rgPinta(f,corta?H.filter(a=>lunes(a.fecha)>=sm[sm.length-2]):H);
   $('#kp').insertAdjacentHTML('afterbegin',`<p class="mute">Qué hizo cada trabajador, día por día, con sus días laborados. «Todo el personal» va al inicio de cada semana y no suma días; sus insumos se reparten entre quienes fumigaron, según los tanques de cada uno.${corta?' Se muestran las dos últimas semanas; para ver otras, elija Desde y Hasta.':''}</p>`)}}
@@ -980,6 +1164,26 @@ const bcoSigno=r=>r.tipo==='Débito'?-num(r.monto):num(r.monto);
 const bcoOrden=(a,b)=>(b.tipo==='Saldo inicial')-(a.tipo==='Saldo inicial')||(a.fecha||'').localeCompare(b.fecha||'')||num(a.orden)-num(b.orden);
 const bcoFilas=()=>{let s=0;return [...(S.bancos||[])].sort(bcoOrden).map((r,i)=>({...r,_n:i+1,_saldo:s=r2(s+bcoSigno(r))}))};
 const BCO_CONC={'Débito':['Transf. Directa','Transf. Interbancaria','IVA cobrado','Comisión transferencia interbancaria enviada'],'Crédito':[]};
+// Quién depositó: sale del concepto del banco («Transf. … de X», «18003936-ORO ROJO OROJUE-PT-21»).
+const bcoOrigen=c=>String(c||'').replace(/^Transf\.?\s+\S+\s+de\s+/i,'').replace(/^\d+-/,'').replace(/-PT-\s*\d+$/i,'').trim()||'Sin detalle';
+const esCargo=r=>/^(iva|comisi[oó]n)\b/i.test(r.concepto||'');
+// Análisis debajo de la tabla. Usa las fechas elegidas en los filtros; el tipo y la búsqueda no lo cambian.
+function bcoAnalisis(T,fl){const R=T.filter(r=>r.tipo!=='Saldo inicial'&&(!fl.desde||r.fecha>=fl.desde)&&(!fl.hasta||r.fecha<=fl.hasta));if(!R.length)return '';
+ const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),mas=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return iso(d)};
+ const a=R[0].fecha,b=R[R.length-1].fecha,dias=diasEntre(a,b)+1,porMes=dias>112;
+ const P=[];if(porMes)for(let k=a.slice(0,7);k<=b.slice(0,7);){P.push({l:mesLbl(k),t:mesLargo(k),en:f=>f.startsWith(k)});const[y,m]=k.split('-').map(Number);k=m===12?(y+1)+'-01':y+'-'+pad(m+1)}
+ else for(let s=lunes(a);s<=b;s=mas(s,7)){const f=mas(s,6);P.push({l:fdm(s),t:`Semana ${isoWeek(s)} · ${fdm(s)} al ${fdate(f)}`,en:x=>x>=s&&x<=f})}
+ P.forEach(p=>{p.R=R.filter(r=>p.en(r.fecha));p.x=plural(p.R.length,'movimiento','movimientos')});
+ const de=(L,t)=>r2(sum(L.filter(r=>r.tipo===t),r=>r.monto)),per=porMes?'mes':'semana';
+ const g1={aria:'Créditos y débitos por '+per,cats:P,series:[{n:'Créditos',c:C1,v:P.map(p=>de(p.R,'Crédito'))},{n:'Débitos',c:C2,v:P.map(p=>de(p.R,'Débito'))}],fmt:money,h:250};
+ // saldo con que termina cada día (o cada semana, si el período es largo); los días sin movimientos conservan el anterior
+ const paso=dias>45?7:1,D=[];for(let f=a;;f=mas(f,paso)){const h=f>b?b:f;let s=0;for(const r of T){if(r.fecha>h)break;s=r._saldo}D.push({l:fdm(h),t:fdate(h),s});if(h>=b)break}
+ const g2={aria:'Saldo por día',cats:D,series:[{n:'Saldo',c:C1,v:D.map(d=>d.s)}],fmt:money,h:250,noSum:1};
+ const top=(L,key)=>{const G=pivot(L,key,{v:r=>r.monto}).sort((x,y)=>y.v-x.v),o=G.slice(0,8).map(x=>({l:x.k,v:x.v,f:money})),z=G.slice(8);if(z.length)o.push({l:`Otros (${z.length})`,v:sum(z,x=>x.v),f:money});return barras(o)};
+ const deb=R.filter(r=>r.tipo==='Débito'),car=deb.filter(esCargo),pag=deb.filter(r=>!esCargo(r)),cre=R.filter(r=>r.tipo==='Crédito'),dif=r2(de(R,'Crédito')-de(R,'Débito'));
+ return `<h2 style="margin:22px 0 2px">Análisis</h2><p class="mute small" style="margin:0 0 12px">Del ${fdate(a)} al ${fdate(b)}. ${dif<0?`Salió ${money(-dif)} más de lo que entró.`:dif>0?`Entró ${money(dif)} más de lo que salió.`:'Entró lo mismo que salió.'} El banco cobró ${money(sum(car,r=>r.monto))} en IVA y comisiones.</p>
+ <div class="dash2 est2"><div class="card"><h3>Créditos y débitos por ${per}</h3>${grafico(g1)}${tablaDe(g1,porMes?'Mes':'Semana')}</div><div class="card"><h3>Saldo al final de cada ${paso>1?'semana':'día'}</h3>${grafico(g2)}${tablaDe(g2,'Fecha')}</div>
+ <div class="card"><h3>A quién se pagó más</h3>${top(pag,r=>r.beneficiario||'Sin beneficiario')}</div><div class="card"><h3>De quién entró dinero</h3>${top(cre,r=>bcoOrigen(r.concepto))}</div></div>`}
 function vBancos(m){const k='bancos',re=()=>vBancos(m),T=bcoFilas(),hayIni=T.some(r=>r.tipo==='Saldo inicial'),saldo=T.length?T[T.length-1]._saldo:0;
  FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',tipo:''};
  const abre=(id,tipo0)=>{const r=id?S.bancos.find(x=>x.id===id):null;if(id&&!r)return;const tipo=r?r.tipo:tipo0,ini=tipo==='Saldo inicial',deb=tipo==='Débito',orden=r?num(r.orden):Date.now();
@@ -994,7 +1198,8 @@ function vBancos(m){const k='bancos',re=()=>vBancos(m),T=bcoFilas(),hayIni=T.som
   {k:'monto',l:'Monto',n:1,v:bcoSigno,h:r=>`<span style="white-space:nowrap">${firma(r)}</span>`},{k:'_saldo',l:'Saldo',n:1,f:money},{k:'obs',l:'Observación'}];
  const kpi=(v,t)=>`<div class="card kpi"><b>${v}</b><span>${t}</span></div>`;
  m.innerHTML=`<div class="head"><div><h1>Bancos</h1><p class="mute" style="margin:0">Débitos y créditos de la cuenta. El saldo se calcula solo con cada movimiento.</p></div><div class="row noprint"><button class="pri" data-n="Débito">+ Débito</button><button class="pri" data-n="Crédito">+ Crédito</button>${hayIni?'':'<button class="ghost" data-n="Saldo inicial">+ Saldo inicial</button>'}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button></div></div>
- <div class="grid g4" style="margin-bottom:14px">${kpi(money(saldo),'Saldo actual')}${kpi(money(de('Crédito')),'Créditos')}${kpi(money(de('Débito')),'Débitos')}${kpi(nf(nMov,0),'Movimientos')}</div>`+filtroHTML(k,[{k:'tipo',l:'Tipo',o:['Débito','Crédito']}])+'<div id="out"></div>';
+ <div class="grid g4" style="margin-bottom:14px">${kpi(money(saldo),'Saldo actual')}${kpi(money(de('Crédito')),'Créditos')}${kpi(money(de('Débito')),'Débitos')}${kpi(nf(nMov,0),'Movimientos')}</div>`+filtroHTML(k,[{k:'tipo',l:'Tipo',o:['Débito','Crédito']}])+'<div id="out"></div><div id="est" class="noprint"></div>';
+ GFX=[];$('#est').innerHTML=bcoAnalisis(T,FIL[k]);pintaGraficos($('#est'));
  const out=$('#out');out.innerHTML=tabla(cols,R,{click:true,foot:false,page:FIL[k].page||0});bindFiltro(m,k,re);bindTabla(out,id=>abre(id),p=>{FIL[k].page=p;re()});
  m.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>abre(null,b.dataset.n));
  $('#exp').onclick=()=>exportar(cols,R,'Bancos');
