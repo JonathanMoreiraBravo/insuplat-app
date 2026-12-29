@@ -73,7 +73,7 @@ const esAsis=()=>ME?.rol==='asistente';
 
 /* ============ capa de datos ============ */
 const CFG=window.INSUPLAT_CONFIG||{modo:'local'};
-const TABLAS=['usuarios','catalogos','actividades','jornales_enf','prod_palma','polinizacion','cosecha','cintas','ventas_pl','caja','costos','lotes','compras','productos','movs'];
+const TABLAS=['usuarios','catalogos','actividades','jornales_enf','prod_palma','polinizacion','cosecha','cintas','ventas_pl','caja','costos','lotes','compras','productos','movs','bancos'];
 const S={};let ME=null;
 const LS={get(k){try{return JSON.parse(localStorage.getItem('insuplat_v1_'+k))}catch(e){return null}},set(k,v){try{localStorage.setItem('insuplat_v1_'+k,JSON.stringify(v));return true}catch(e){toast('No se pudo guardar en este navegador');return false}}};
 const errRed=()=>Object.assign(new Error('Sin internet: no hubo respuesta del sistema.'),{red:true});
@@ -322,11 +322,11 @@ function rutas(){const r=[];if(!ME)return r;
  if(RED.soloAct)return Object.keys(FINCAS).filter(f=>can('act',f,true)).map(f=>[f+'-act',modNom(f,'act'),f]); // abierta sin internet: solo lo que se puede registrar
  if(typeof tienePanel==='function'&&tienePanel())r.push(['panel',panelNombre(ME.rol)]); // paneles por rol (paneles.js)
  if(!ME.rol.startsWith('resp_'))r.push(['inicio','Panel general'],['estadisticas','Estadísticas']);
- if(esAsis())r.push(['revision','Revisión de actividades']);
+ if(esAsis())r.push(['revision','Revisión de actividades'],['bancos','Bancos']);
  for(const f of ['palma','platano'])for(const m in MODS){if(m==='pagos'){if(can(m,f,false))r.push([f+'-'+m,modNom(f,m),f]);continue}if(m==='polin'){if(f==='palma'&&can(m,f,false))r.push([f+'-'+m,MODS[m],f]);continue}if(JENF_MODS.includes(m)){if(f==='platano'&&esAsis())r.push([f+'-'+m,MODS[m],f]);continue}if(m==='prod'&&f==='platano')continue; // cosecha, cintas y ventas de plátano viven ahora en su Matriz de costo de producción
  if(can(m,f,false))r.push([f+'-'+m,modNom(f,m),f])}
  if(esAsis())r.push(['usuarios','Usuarios'],['catalogos','Catálogos']);return r}
-const ICO={estadisticas:'<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 6-7"/>',inicio:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',revision:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',act:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',pagos:'<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M16 15h2"/>',jenf:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M9 15l2 2 4-4"/>',jres:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',prod:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',polin:'<circle cx="12" cy="12" r="3"/><path d="M12 2a4 4 0 0 1 0 7M12 15a4 4 0 0 1 0 7M2 12a4 4 0 0 1 7 0M15 12a4 4 0 0 1 7 0"/>',costos:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h2M12 11h2M16 11v6M8 15h2M12 15h2M8 19h6"/>',compras:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11.5l2-8H6"/>',inv:'<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',bodega:'<path d="M3 21V9l9-6 9 6v12"/><path d="M7 21v-8h10v8M7 17h10"/>',usuarios:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a6 6 0 0 0-4-5.6"/>',catalogos:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>'};
+const ICO={bancos:'<path d="M3 10l9-6 9 6z"/><path d="M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18"/>',estadisticas:'<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 6-7"/>',inicio:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',revision:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',act:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',pagos:'<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M16 15h2"/>',jenf:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M9 15l2 2 4-4"/>',jres:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',prod:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',polin:'<circle cx="12" cy="12" r="3"/><path d="M12 2a4 4 0 0 1 0 7M12 15a4 4 0 0 1 0 7M2 12a4 4 0 0 1 7 0M15 12a4 4 0 0 1 7 0"/>',costos:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h2M12 11h2M16 11v6M8 15h2M12 15h2M8 19h6"/>',compras:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11.5l2-8H6"/>',inv:'<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',bodega:'<path d="M3 21V9l9-6 9 6v12"/><path d="M7 21v-8h10v8M7 17h10"/>',usuarios:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a6 6 0 0 0-4-5.6"/>',catalogos:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>'};
 const ico=k=>`<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]||ICO.act}</svg>`;
 /* Menú lateral: una lista clara, sin recuadros. Las secciones (Palma, Plátano, Administración) se despliegan
    de a una y por dentro van en grupos cortos. Se puede contraer a íconos. */
@@ -377,7 +377,7 @@ function alDia(){const b=$('#side').querySelector('.bdg');if(!ME||!b)return;cons
 new MutationObserver(()=>{clearTimeout(window._md);window._md=setTimeout(alDia,60)}).observe($('#main'),{childList:true,subtree:true});
 function go(){const rs=rutas();let h=location.hash.slice(1);if(!rs.find(r=>r[0]===h))h=rs[0]?.[0];if(!h)return;menu(h);$('#side').classList.remove('open');
  const m=$('#main');m.dataset.mod=(h.split('-')[1]||'');m.dataset.finca=h.startsWith('platano')?'platano':h.startsWith('palma')?'palma':'';window.scrollTo(0,0);
- if(h==='panel')return vPanel(m);if(h==='inicio')return vInicio(m);if(h==='estadisticas')return vEst(m);if(h==='revision')return vRevision(m);if(h==='usuarios')return vUsuarios(m);if(h==='catalogos')return vCatalogos(m);
+ if(h==='panel')return vPanel(m);if(h==='inicio')return vInicio(m);if(h==='estadisticas')return vEst(m);if(h==='revision')return vRevision(m);if(h==='bancos')return vBancos(m);if(h==='usuarios')return vUsuarios(m);if(h==='catalogos')return vCatalogos(m);
  const [f,mod]=h.split('-');({act:vAct,pagos:vPagos,polin:vPolin,jenf:vJEnf,jres:vJRes,prod:vProdPalma,costos:vCostos,ctrl:vCtrl,compras:vCompras,inv:vInv,bodega:vBodega})[mod](m,f)}
 addEventListener('hashchange',go);$('#mb').onclick=()=>{$('#side').classList.toggle('open')};
 $('#main').addEventListener('click',()=>$('#side').classList.remove('open')); // en el celular, tocar fuera cierra el menú
@@ -945,6 +945,32 @@ function crud({tabla:t,finca,mod,titulo,defs,cols,calc=o=>o,nuevo={},re,wmod}){
 function lista(m,{key,rows,cols,click,filtros=[],campos=[]}){const out=document.createElement('div');m.append(out);
  out.innerHTML=filtroHTML(key,filtros);const R=aplicaFiltro(rows,key,campos);const d=document.createElement('div');out.append(d);
  d.innerHTML=tabla(cols,R,{click:!!click,page:FIL[key].page||0});return {R,bind:re=>{bindFiltro(out,key,re);bindTabla(d,click||(()=>{}),p=>{FIL[key].page=p;re()})}}}
+
+/* ============ BANCOS ============ */
+// Débitos y créditos de la cuenta. El saldo no se guarda: se calcula en orden de fecha y, en el mismo día, de ingreso (orden).
+// Solo la asistente: la base no entrega ni una fila de «bancos» a los demás roles (sql/9_bancos.sql).
+const bcoSigno=r=>r.tipo==='Débito'?-num(r.monto):num(r.monto);
+const bcoOrden=(a,b)=>(b.tipo==='Saldo inicial')-(a.tipo==='Saldo inicial')||(a.fecha||'').localeCompare(b.fecha||'')||num(a.orden)-num(b.orden);
+const bcoFilas=()=>{let s=0;return [...(S.bancos||[])].sort(bcoOrden).map((r,i)=>({...r,_n:i+1,_saldo:s=r2(s+bcoSigno(r))}))};
+function vBancos(m){const k='bancos',re=()=>vBancos(m),T=bcoFilas(),hayIni=T.some(r=>r.tipo==='Saldo inicial'),saldo=T.length?T[T.length-1]._saldo:0;
+ FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',tipo:''};
+ const abre=(id,tipo0)=>{const r=id?S.bancos.find(x=>x.id===id):null;if(id&&!r)return;const tipo=r?r.tipo:tipo0,ini=tipo==='Saldo inicial',deb=tipo==='Débito',orden=r?num(r.orden):Date.now();
+  // saldo que queda justo después de este movimiento, con la fecha y el monto escritos en el formulario
+  const queda=o=>{const y={...o,tipo,orden};return r2(sum(S.bancos.filter(x=>x.id!==id&&bcoOrden(x,y)<0),bcoSigno)+bcoSigno(y))};
+  const bancos=uniq(S.bancos.map(x=>x.banco)),defs=[{k:'fecha',l:'Fecha',t:'date',req:1},...(ini?[]:[{k:'documento',l:'Número de documento'}]),{k:'concepto',l:'Concepto',t:'dl',o:uniq(S.bancos.filter(x=>x.tipo===tipo).map(x=>x.concepto)),w:'w2',req:1},
+   ...(deb?[{k:'cuenta',l:'Cuenta beneficiaria'},{k:'banco',l:'Banco beneficiario',t:'dl',o:bancos}]:[]),{k:'monto',l:'Monto $',t:'num',req:1},{k:'_s',l:'Saldo que queda',t:'calc',fmt:o=>money(queda(o))},{k:'obs',l:'Observación',t:'area',w:'wf'}];
+  crud({tabla:'bancos',mod:'bancos',titulo:tipo,defs,re,nuevo:ini?{concepto:'Saldo inicial'}:{},calc:o=>({...o,monto:ini?r2(o.monto):Math.abs(r2(o.monto)),tipo,orden})})(id)};
+ const R=aplicaFiltro(T,k,['tipo']).sort((a,b)=>b._n-a._n),de=t=>sum(R.filter(r=>r.tipo===t),r=>r.monto),nMov=R.filter(r=>r.tipo!=='Saldo inicial').length;
+ const firma=r=>(r.tipo==='Débito'?'-':'')+money(r.monto);
+ const cols=[{k:'fecha',l:'Fecha',f:fdate},{k:'concepto',l:'Concepto'},{k:'documento',l:'N° de documento'},{k:'tipo',l:'Tipo',h:r=>`<span class="st ${r.tipo==='Crédito'?'s-Revisado':r.tipo==='Débito'?'s-Observado':'s-Pendiente'}">${esc(r.tipo)}</span>`},{k:'cuenta',l:'Cuenta beneficiaria'},{k:'banco',l:'Banco beneficiario'},
+  {k:'monto',l:'Monto',n:1,v:bcoSigno,h:r=>`<span style="white-space:nowrap">${firma(r)}</span>`},{k:'_saldo',l:'Saldo',n:1,f:money},{k:'obs',l:'Observación'}];
+ const kpi=(v,t)=>`<div class="card kpi"><b>${v}</b><span>${t}</span></div>`;
+ m.innerHTML=`<div class="head"><div><h1>Bancos</h1><p class="mute" style="margin:0">Débitos y créditos de la cuenta. El saldo se calcula solo con cada movimiento.</p></div><div class="row noprint"><button class="pri" data-n="Débito">+ Débito</button><button class="pri" data-n="Crédito">+ Crédito</button>${hayIni?'':'<button class="ghost" data-n="Saldo inicial">+ Saldo inicial</button>'}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button></div></div>
+ <div class="grid g4" style="margin-bottom:14px">${kpi(money(saldo),'Saldo actual')}${kpi(money(de('Crédito')),'Créditos')}${kpi(money(de('Débito')),'Débitos')}${kpi(nf(nMov,0),'Movimientos')}</div>`+filtroHTML(k,[{k:'tipo',l:'Tipo',o:['Débito','Crédito']}])+'<div id="out"></div>';
+ const out=$('#out');out.innerHTML=tabla(cols,R,{click:true,foot:false,page:FIL[k].page||0});bindFiltro(m,k,re);bindTabla(out,id=>abre(id),p=>{FIL[k].page=p;re()});
+ m.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>abre(null,b.dataset.n));
+ $('#exp').onclick=()=>exportar(cols,R,'Bancos');
+ $('#pdf').onclick=()=>pdfAbre({titulo:'Bancos',tab:'',base:[...R].reverse(),arma:L=>{const t=x=>sum(L.filter(r=>r.tipo===x),r=>r.monto);return [{cols:cols.map(c=>c.k==='tipo'?{k:'tipo',l:'Tipo'}:c),rows:L},{titulo:'Resumen',foot:false,cols:[{k:'l',l:'Detalle'},{k:'v',l:'Valor',n:1,f:money}],rows:[{l:'Total créditos',v:t('Crédito')},{l:'Total débitos',v:t('Débito')},...(L.length?[{l:'Saldo al '+fdate(L[L.length-1].fecha),v:L[L.length-1]._saldo}]:[])]}]}})}
 
 /* ============ PRODUCCIÓN PALMA ============ */
 const pp=p=>({ton:num(p.kg)/1000,prom:p.racimos?num(p.kg)/num(p.racimos):0,fact:num(p.kg)/1000*num(p.precio),totV:num(p.tonVenta)*num(p.precioVenta),ret:num(p.tonVenta)*num(p.precioVenta)*.01,cobrar:num(p.tonVenta)*num(p.precioVenta)*.99,est:p.fechaPago?'Pagado':p.factura?'Pendiente de cobrar':'Sin vender'});
