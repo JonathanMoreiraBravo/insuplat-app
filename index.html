@@ -83,6 +83,7 @@ tr.gtop td{border-top:3px solid var(--acc)}tr.jdesc td{color:#b42318}@media(min-
 .polv{margin-top:14px;border:2px dashed var(--acc);border-radius:12px;padding:12px 14px;background:#fffbe6}.polv h3{margin:0 0 6px;font-size:15px}.ptab{width:100%;border-collapse:collapse}.ptab td,.ptab th{padding:4px 6px;text-align:left}.ptab input{max-width:160px}
 #toast{position:fixed;inset:auto auto 18px 50%;margin:0;border:0;width:max-content;max-width:min(560px,92vw);transform:translateX(-50%);background:#18201a;color:#fff;padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
 #toast.on{opacity:1}
+body:has(#dlg[open]) #toast{inset:18px auto auto 50%} /* con una ventana abierta, arriba: abajo taparía sus botones */
 /* Matriz de costo de producción (ambas fincas) */
 #main[data-mod=costos] table{color:var(--ink)}#main[data-mod=costos] th{color:var(--ink);font-weight:800}#main[data-mod=costos] th,#main[data-mod=costos] td{white-space:nowrap}#main[data-mod=costos] table:not(.tdin) tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--line) 35%,transparent)}#main[data-mod=costos] tr.clk:hover td{background:light-dark(#e6f0e1,#26332a)}#main[data-mod=costos] .filters label{color:var(--ink)}
 .note{border-left:4px solid var(--plat);background:var(--plat2);padding:10px 14px;border-radius:6px;font-size:14px;margin-bottom:14px}
