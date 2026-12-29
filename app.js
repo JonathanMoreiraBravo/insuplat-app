@@ -29,7 +29,7 @@ function cedulaValida(c){c=String(c).trim();if(!/^\d{10}$/.test(c))return false;
 const COMUN={formasPago:['Transferencia','Efectivo','Cheque','Depósito'],
  clasificaciones:['1. Costo Directo','2. Costo Indirecto'],
  tiposCosto:['1.1. Mano de obra','1.2. Insumos agrícolas','1.3. Materiales de producción','1.4. Maquinaria y equipos','1.5. Riego','1.6. Transporte','1.7. Servicios','2.1. Administración','2.2. Servicios básicos','2.3. Depreciación','2.4. Mantenimiento de infraestructura','2.5. Seguridad','2.6. Transporte interno','2.7. Otros gastos generales'],
- responsablesCosto:['Luis Zambrano','Pamela Torres','Ximena Burgos','Insuplat'],
+ responsablesCosto:['Luis Zambrano','Pamela Torres','Jimena Burgos','Insuplat'],
  comprobantes:['Transferencia','Efectivo','Cheque','Recibo','Sin comprobante'],documentos:['Factura','Nota de venta','Boletos o tickets','Liquidación de compra','Sin comprobante'],
  medidas:['Gal','Gr','Kg','Lt','Sac','Fda','Unidad','Ninguno']};
 const CAT0={
@@ -1164,6 +1164,26 @@ const bcoSigno=r=>r.tipo==='Débito'?-num(r.monto):num(r.monto);
 const bcoOrden=(a,b)=>(b.tipo==='Saldo inicial')-(a.tipo==='Saldo inicial')||(a.fecha||'').localeCompare(b.fecha||'')||num(a.orden)-num(b.orden);
 const bcoFilas=()=>{let s=0;return [...(S.bancos||[])].sort(bcoOrden).map((r,i)=>({...r,_n:i+1,_saldo:s=r2(s+bcoSigno(r))}))};
 const BCO_CONC={'Débito':['Transf. Directa','Transf. Interbancaria','IVA cobrado','Comisión transferencia interbancaria enviada'],'Crédito':[]};
+// Quién depositó: sale del concepto del banco («Transf. … de X», «18003936-ORO ROJO OROJUE-PT-21»).
+const bcoOrigen=c=>String(c||'').replace(/^Transf\.?\s+\S+\s+de\s+/i,'').replace(/^\d+-/,'').replace(/-PT-\s*\d+$/i,'').trim()||'Sin detalle';
+const esCargo=r=>/^(iva|comisi[oó]n)\b/i.test(r.concepto||'');
+// Análisis debajo de la tabla. Usa las fechas elegidas en los filtros; el tipo y la búsqueda no lo cambian.
+function bcoAnalisis(T,fl){const R=T.filter(r=>r.tipo!=='Saldo inicial'&&(!fl.desde||r.fecha>=fl.desde)&&(!fl.hasta||r.fecha<=fl.hasta));if(!R.length)return '';
+ const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),mas=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return iso(d)};
+ const a=R[0].fecha,b=R[R.length-1].fecha,dias=diasEntre(a,b)+1,porMes=dias>112;
+ const P=[];if(porMes)for(let k=a.slice(0,7);k<=b.slice(0,7);){P.push({l:mesLbl(k),t:mesLargo(k),en:f=>f.startsWith(k)});const[y,m]=k.split('-').map(Number);k=m===12?(y+1)+'-01':y+'-'+pad(m+1)}
+ else for(let s=lunes(a);s<=b;s=mas(s,7)){const f=mas(s,6);P.push({l:fdm(s),t:`Semana ${isoWeek(s)} · ${fdm(s)} al ${fdate(f)}`,en:x=>x>=s&&x<=f})}
+ P.forEach(p=>{p.R=R.filter(r=>p.en(r.fecha));p.x=plural(p.R.length,'movimiento','movimientos')});
+ const de=(L,t)=>r2(sum(L.filter(r=>r.tipo===t),r=>r.monto)),per=porMes?'mes':'semana';
+ const g1={aria:'Créditos y débitos por '+per,cats:P,series:[{n:'Créditos',c:C1,v:P.map(p=>de(p.R,'Crédito'))},{n:'Débitos',c:C2,v:P.map(p=>de(p.R,'Débito'))}],fmt:money,h:250};
+ // saldo con que termina cada día (o cada semana, si el período es largo); los días sin movimientos conservan el anterior
+ const paso=dias>45?7:1,D=[];for(let f=a;;f=mas(f,paso)){const h=f>b?b:f;let s=0;for(const r of T){if(r.fecha>h)break;s=r._saldo}D.push({l:fdm(h),t:fdate(h),s});if(h>=b)break}
+ const g2={aria:'Saldo por día',cats:D,series:[{n:'Saldo',c:C1,v:D.map(d=>d.s)}],fmt:money,h:250,noSum:1};
+ const top=(L,key)=>{const G=pivot(L,key,{v:r=>r.monto}).sort((x,y)=>y.v-x.v),o=G.slice(0,8).map(x=>({l:x.k,v:x.v,f:money})),z=G.slice(8);if(z.length)o.push({l:`Otros (${z.length})`,v:sum(z,x=>x.v),f:money});return barras(o)};
+ const deb=R.filter(r=>r.tipo==='Débito'),car=deb.filter(esCargo),pag=deb.filter(r=>!esCargo(r)),cre=R.filter(r=>r.tipo==='Crédito'),dif=r2(de(R,'Crédito')-de(R,'Débito'));
+ return `<h2 style="margin:22px 0 2px">Análisis</h2><p class="mute small" style="margin:0 0 12px">Del ${fdate(a)} al ${fdate(b)}. ${dif<0?`Salió ${money(-dif)} más de lo que entró.`:dif>0?`Entró ${money(dif)} más de lo que salió.`:'Entró lo mismo que salió.'} El banco cobró ${money(sum(car,r=>r.monto))} en IVA y comisiones.</p>
+ <div class="dash2 est2"><div class="card"><h3>Créditos y débitos por ${per}</h3>${grafico(g1)}${tablaDe(g1,porMes?'Mes':'Semana')}</div><div class="card"><h3>Saldo al final de cada ${paso>1?'semana':'día'}</h3>${grafico(g2)}${tablaDe(g2,'Fecha')}</div>
+ <div class="card"><h3>A quién se pagó más</h3>${top(pag,r=>r.beneficiario||'Sin beneficiario')}</div><div class="card"><h3>De quién entró dinero</h3>${top(cre,r=>bcoOrigen(r.concepto))}</div></div>`}
 function vBancos(m){const k='bancos',re=()=>vBancos(m),T=bcoFilas(),hayIni=T.some(r=>r.tipo==='Saldo inicial'),saldo=T.length?T[T.length-1]._saldo:0;
  FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',tipo:''};
  const abre=(id,tipo0)=>{const r=id?S.bancos.find(x=>x.id===id):null;if(id&&!r)return;const tipo=r?r.tipo:tipo0,ini=tipo==='Saldo inicial',deb=tipo==='Débito',orden=r?num(r.orden):Date.now();
@@ -1178,7 +1198,8 @@ function vBancos(m){const k='bancos',re=()=>vBancos(m),T=bcoFilas(),hayIni=T.som
   {k:'monto',l:'Monto',n:1,v:bcoSigno,h:r=>`<span style="white-space:nowrap">${firma(r)}</span>`},{k:'_saldo',l:'Saldo',n:1,f:money},{k:'obs',l:'Observación'}];
  const kpi=(v,t)=>`<div class="card kpi"><b>${v}</b><span>${t}</span></div>`;
  m.innerHTML=`<div class="head"><div><h1>Bancos</h1><p class="mute" style="margin:0">Débitos y créditos de la cuenta. El saldo se calcula solo con cada movimiento.</p></div><div class="row noprint"><button class="pri" data-n="Débito">+ Débito</button><button class="pri" data-n="Crédito">+ Crédito</button>${hayIni?'':'<button class="ghost" data-n="Saldo inicial">+ Saldo inicial</button>'}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button></div></div>
- <div class="grid g4" style="margin-bottom:14px">${kpi(money(saldo),'Saldo actual')}${kpi(money(de('Crédito')),'Créditos')}${kpi(money(de('Débito')),'Débitos')}${kpi(nf(nMov,0),'Movimientos')}</div>`+filtroHTML(k,[{k:'tipo',l:'Tipo',o:['Débito','Crédito']}])+'<div id="out"></div>';
+ <div class="grid g4" style="margin-bottom:14px">${kpi(money(saldo),'Saldo actual')}${kpi(money(de('Crédito')),'Créditos')}${kpi(money(de('Débito')),'Débitos')}${kpi(nf(nMov,0),'Movimientos')}</div>`+filtroHTML(k,[{k:'tipo',l:'Tipo',o:['Débito','Crédito']}])+'<div id="out"></div><div id="est" class="noprint"></div>';
+ GFX=[];$('#est').innerHTML=bcoAnalisis(T,FIL[k]);pintaGraficos($('#est'));
  const out=$('#out');out.innerHTML=tabla(cols,R,{click:true,foot:false,page:FIL[k].page||0});bindFiltro(m,k,re);bindTabla(out,id=>abre(id),p=>{FIL[k].page=p;re()});
  m.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>abre(null,b.dataset.n));
  $('#exp').onclick=()=>exportar(cols,R,'Bancos');
