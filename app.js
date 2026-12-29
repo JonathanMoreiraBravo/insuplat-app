@@ -1009,21 +1009,25 @@ const rgJunta=X=>{const m=new Map();X.forEach(r=>{const k=normM(JSON.stringify([
  if(V.length>1&&esTodo(V[0].trabajador)){const g=new Map();V.forEach(r=>{const k=r.actividad+'|'+r.lote,d=rgDet(r).map((x,i)=>i||r.veces<2?x:x+' (×'+r.veces+')');if(g.has(k))g.get(k).det.push(...d);else g.set(k,{...r,veces:1,det:[...d]})});V=[...g.values()]}
  return V.sort((a,b)=>rgTit(a).localeCompare(rgTit(b),'es',{numeric:true}))};
 const diasLab=L=>new Set(L.map(r=>r.fecha)).size;
-// Lo que se cobra (solo en Pagos de Plátano). No cuenta «Todo el personal». v: jornales, e: enfunde (fundas × precio), t: total a pagar.
+// Lo que se cobra (solo en Pagos). No cuenta «Todo el personal». v: jornales y labores por cantidad, e: enfunde de Plátano (fundas × precio), t: total a pagar.
 // Los corbatines (co) solo se cuentan: no tienen precio.
 const corbDe=r=>{const M=matsDe(r).filter(x=>/corbat/.test(normM(x.material)));return M.length?sum(M,x=>x.cantMat):/^7\.5\./.test(r.actividad||'')?num(r.cant):0};
+// Labores que se pagan por cantidad (Palma: cosecha por tonelada, chapea por hectárea, poda por planta): ahí el campo Jornal trae la cantidad,
+// no días de trabajo, así que no suma en Jornales. Se reconoce porque es igual al rendimiento (en Kg, dividido para 1.000).
+const rgUni=r=>{const j=num(r.jornal),c=num(r.cant),n=normM(r.rend||''),ig=x=>Math.abs(c-j*x)<=.01*x;return !j||!c?'':/^kg/.test(n)?(ig(1000)?'t':''):j!==1&&ig(1)?(/^(has|hect)/.test(n)?'ha':/^planta/.test(n)?'plantas':/^racimo/.test(n)?'racimos':''):''};
 const rgPago=L0=>{const L=L0.filter(r=>!esTodo(r.trabajador)),N=L.filter(r=>!enfAparte(r)),E=L.filter(enfAparte),fd=r=>racimosDe(r)||num(r.jornal),J=N.filter(r=>num(r.jornal)&&num(r.total)),pr=(X,g)=>[...new Set(X.map(g))].filter(x=>x>0).sort((a,b)=>a-b),v=sum(N,r=>r.total),e=sum(E,r=>r.total);
- return {j:sum(N,r=>r.jornal),v,e,t:v+e,pj:pr(J,r=>r2(r.precio)).map(p=>[sum(J.filter(r=>r2(r.precio)===p),r=>r.jornal),p]),fu:sum(E,fd),pf:pr(E,r=>r2(num(r.precio)||(fd(r)?num(r.total)/fd(r):0))),co:sum(L,corbDe)}};
+ return {j:sum(N.filter(r=>!rgUni(r)),r=>r.jornal),vu:sum(N.filter(rgUni),r=>r.total),b:sum(N,r=>r.bono),v,e,t:v+e,pj:['',...uniq(J.map(rgUni)).sort()].flatMap(u=>{const X=J.filter(r=>rgUni(r)===u);return pr(X,r=>r2(r.precio)).map(p=>[sum(X.filter(r=>r2(r.precio)===p),r=>r.jornal),p,u])}),fu:sum(E,fd),pf:pr(E,r=>r2(num(r.precio)||(fd(r)?num(r.total)/fd(r):0))),co:sum(L,corbDe)}};
 // Columnas del final de cada semana: días laborados y, con pago, jornales, su valor, enfunde (si hubo: fundas × precio = valor y corbatines) y total a pagar.
 // En Exportar (plano) cada dato va en su columna, para que Excel pueda sumar. x.total: fila de totales, sin precios.
 const rgPre=L=>L.map(money).join(' y ');
 const rgEnf=p=>[...(p.fu||p.e?[nf(p.fu,0)+' fundas',...(p.pf.length?['× '+rgPre(p.pf)]:[]),'= '+money(p.e)]:[]),...(p.co?[nf(p.co,0)+' corbatines']:[])].join('\n')||'–';
-const rgJor=x=>{const p=x.pg;return !p.v?'–':x.total||!p.pj.length?money(p.v):p.pj.map(([n,c])=>nf(n)+' × '+money(c)).join('\n')+'\n= '+money(p.v)};
+const rgLin=p=>[...p.pj.map(([n,c,u])=>nf(n)+(u?' '+u:'')+' × '+money(c)),...(p.b?['bono '+money(p.b)]:[])];
+const rgJor=x=>{const p=x.pg;return !p.v?'–':x.total||!p.pj.length?money(p.v):[...rgLin(p),'= '+money(p.v)].join('\n')};
 const rgHayE=p=>p.e||p.fu||p.co;
 const rgCols=(pago,hayE,plano)=>[{l:'Días laborados',w:pago?92:96,v:x=>x.dias,f:String},...(!pago?[]:[{l:'Jornales',w:78,v:x=>x.pg.j,f:v=>v?nf(v):'–'},
- ...(plano?[{l:'Pago por jornal',v:x=>x.total||!x.pg.pj.length?'':x.pg.pj.length>1?x.pg.pj.map(([n,c])=>nf(n)+' × '+money(c)).join(' + '):x.pg.pj[0][1]},{l:'Valor por jornales',v:x=>x.pg.v},
+ ...(plano?[{l:pago==='palma'?'Detalle del pago':'Pago por jornal',v:x=>x.total||!x.pg.pj.length?'':rgLin(x.pg).length>1||x.pg.pj[0][2]?rgLin(x.pg).join(' + '):x.pg.pj[0][1]},...(pago==='palma'?[]:[{l:'Valor por jornales',v:x=>x.pg.v}]),
    ...(hayE?[{l:'Fundas',v:x=>x.pg.fu},{l:'Precio por funda',v:x=>x.total||!x.pg.pf.length?'':x.pg.pf.length>1?rgPre(x.pg.pf):x.pg.pf[0]},{l:'Valor del enfunde',v:x=>x.pg.e},{l:'Corbatines (sin precio)',v:x=>x.pg.co}]:[])]
-  :[{l:'Valor por jornales',w:104,v:x=>x,f:rgJor,m:1},...(hayE?[{l:'Enfunde (ya sumado en el total)',w:112,v:x=>x.pg,f:rgEnf,m:1}]:[])]),
+  :[{l:pago==='palma'?'Detalle del pago':'Valor por jornales',w:pago==='palma'?124:104,v:x=>x,f:rgJor,m:1},...(hayE?[{l:'Enfunde (ya sumado en el total)',w:112,v:x=>x.pg,f:rgEnf,m:1}]:[])]),
  {l:'Total a pagar',w:96,v:x=>x.pg.t,f:v=>v?money(v):'–',m:1}])];
 const jornadasDe=L=>new Set(L.filter(r=>!esTodo(r.trabajador)).map(r=>r.fecha+'|'+r.trabajador)).size;
 function rgDatos(R){
@@ -1061,7 +1065,7 @@ function rgReparto(f,G){if(f!=='platano')return G;
 // Dibuja el reporte en #kp y #out y deja listos Exportar y Descargar PDF. Lo usan Pagos (las dos fincas) y Control de actividades (responsable de Plátano).
 // pago: agrega jornales, enfunde, corbatines y total a pagar. Quien no ve Pagos (responsable de Plátano) lo abre sin valores.
 function rgPinta(f,G0,pago){const G=rgReparto(f,G0),R=G.filter(r=>!esTodo(r.trabajador)),P=rgPago(R),kp=(v,l)=>`<div class="card kpi"><b>${typeof v==='string'?v:nf(v,0)}</b><span>${l}</span></div>`;
- $('#kp').innerHTML=`<div class="grid g4" style="margin-bottom:12px">${pago?kp(money(P.t),'Total a pagar (filtrado)')+kp(money(P.v),`Por jornales (${nf(P.j)} jornales)`)+(P.e?kp(money(P.e),`Enfunde: ${nf(P.fu,0)} fundas${P.pf.length?' × '+rgPre(P.pf):''}`):'')+(P.co?kp(nf(P.co,0),'Corbatines (sin precio)'):''):''}${kp(uniq(R.map(r=>r.trabajador)).length,'Trabajadores')}${kp(jornadasDe(R),'Jornadas de trabajadores (suma de días laborados)')}${kp(diasLab(R),'Días con trabajo registrado')}${kp(uniq(G.map(r=>r.actividad)).length,'Actividades distintas')}</div>`;
+ $('#kp').innerHTML=`<div class="grid g4" style="margin-bottom:12px">${pago?kp(money(P.t),'Total a pagar (filtrado)')+kp(money(P.v-P.vu),`Por jornales (${nf(P.j)} jornales)`)+(P.vu?kp(money(P.vu),'Por cantidad (toneladas, hectáreas o plantas)'):'')+(P.e?kp(money(P.e),`Enfunde: ${nf(P.fu,0)} fundas${P.pf.length?' × '+rgPre(P.pf):''}`):'')+(P.co?kp(nf(P.co,0),'Corbatines (sin precio)'):''):''}${kp(uniq(R.map(r=>r.trabajador)).length,'Trabajadores')}${kp(jornadasDe(R),'Jornadas de trabajadores (suma de días laborados)')}${kp(diasLab(R),'Días con trabajo registrado')}${kp(uniq(G.map(r=>r.actividad)).length,'Actividades distintas')}</div>`;
  $('#out').innerHTML=rgHTML(G,pago);
  $('#exp').onclick=()=>{const X=rgTablas(G,pago,1);if(!X.length)return toast('No hay registros para exportar');const W=Math.max(...X.map(t=>t.head.length));exportar([...Array(W)].map((_,i)=>({l:i?'':'Reporte General',v:x=>x[i]??''})),X.flatMap(t=>[[t.titulo],t.head.map(h=>h.replace('\n',' ')),...t.body,t.foot,[]]),'Reporte General trabajadores '+FINCAS[f].n)};
  $('#pdf').onclick=()=>pdfAbre({finca:f,titulo:'Reporte General de trabajadores',tab:'',base:G,firmas:1,arma:L=>rgTablas(L,pago).map(t=>({...t,titulo:pdfTxt(t.titulo),head:t.head.map(pdfTxt),body:t.body.map(b=>b.map(pdfTxt)),foot:t.foot.map(pdfTxt)}))})}
@@ -1075,7 +1079,7 @@ function vPagos(m,f){const k='pagos_'+f,Fn=FINCAS[f].n,plat=f==='platano';const 
  if(F_.sd===undefined){F_.sd=String(SK.length>1?SK[SK.length-2][0]:SK[0]?.[0]||'');F_.sh=String(SK[SK.length-1]?.[0]||'')}
  const optSem=v=>`<option value="">Todas</option>`+SK.map(([x,w])=>`<option value="${x}"${String(x)===v?' selected':''}>${w}${String(x).slice(0,4)!==String(SK[SK.length-1][0]).slice(0,4)?' ('+String(x).slice(0,4)+')':''}</option>`).join('');
  m.innerHTML=cab(f,'pagos',`<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button>`)+
-  `<p class="mute" style="margin-top:-6px">${gen?`Qué hizo cada trabajador, día por día: actividad, lote e insumos, con sus días laborados${plat?', jornales y total a pagar':''}. Sale solo de Control de actividades diarias de ${Fn}. Las filas «Todo el personal» van al inicio de cada semana y no suman días.${plat?' Los insumos de fumigación se reparten según los tanques de cada uno. El total a pagar suma los jornales y el enfunde (fundas × precio); los corbatines solo se cuentan. <b>El enfunde ya está sumado aquí: no lo pague otra vez en Control de jornales de enfunde.</b>':''}`:`Resumen de pagos de las actividades registradas en Control de actividades diarias de ${Fn} (no incluye las filas «Todo el personal»). Elija las semanas a pagar.${plat?' El enfunde va aparte, abajo, porque se paga en Control de jornales de enfunde.':''}`}</p>`+
+  `<p class="mute" style="margin-top:-6px">${gen?`Qué hizo cada trabajador, día por día: actividad, lote e insumos, con sus días laborados, jornales y total a pagar. Sale solo de Control de actividades diarias de ${Fn}. Las filas «Todo el personal» van al inicio de cada semana y no suman días.${plat?' Los insumos de fumigación se reparten según los tanques de cada uno. El total a pagar suma los jornales y el enfunde (fundas × precio); los corbatines solo se cuentan. <b>El enfunde ya está sumado aquí: no lo pague otra vez en Control de jornales de enfunde.</b>':' La cosecha, la chapea y la poda se pagan por cantidad (toneladas, hectáreas o plantas): esa cantidad sale en el detalle del pago y no se cuenta como jornales.'}`:`Resumen de pagos de las actividades registradas en Control de actividades diarias de ${Fn} (no incluye las filas «Todo el personal»). Elija las semanas a pagar.${plat?' El enfunde va aparte, abajo, porque se paga en Control de jornales de enfunde.':''}`}</p>`+
   `<div class="filters noprint"><label>Semana desde<select data-f="sd">${optSem(F_.sd)}</select></label><label>Semana hasta<select data-f="sh">${optSem(F_.sh)}</select></label>`+
   [{k:'mes',l:'Mes',o:mesesDe(T)},{k:'fecha',l:'Fecha',o:uniq(T.map(r=>r.fecha)).sort().reverse()},{k:'trabajador',l:'Trabajador',o:uniq(T.map(r=>r.trabajador)).sort()},{k:'loteT',l:'Lote',o:uniq(T.map(r=>r.loteT)).sort((a,b)=>a.localeCompare(b,'es',{numeric:true}))},{k:'actividad',l:'Actividad',o:uniq(T.map(r=>r.actividad)).sort()}]
    .map(e=>`<label>${esc(e.l)}<select data-f="${e.k}"><option value="">Todos</option>${opts(e.o,F_[e.k])}</select></label>`).join('')+`</div>`+
@@ -1092,7 +1096,7 @@ function vPagos(m,f){const k='pagos_'+f,Fn=FINCAS[f].n,plat=f==='platano';const 
  const keys={trab:[kS,r=>r.trabajador],lote:[kS,r=>r.sub||'Finca '+Fn,r=>r.loteT],dia:[kS,kD,r=>r.actividad]}[F_.vista]||[kS,r=>r.trabajador];
  m.querySelectorAll('.filters [data-f]').forEach(e=>e.onchange=()=>{F_[e.dataset.f]=e.value;re()});
  bindTabs(m,v=>{F_.vista=v;re()});
- if(gen){rgPinta(f,T0.filter(pasa),plat);return}
+ if(gen){rgPinta(f,T0.filter(pasa),f);return}
  const A=grupo(R,keys,0,[]);const tg=V(R);
  $('#kp').innerHTML=`<div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><b>${money(tg.total)}</b><span>Total a pagar (filtrado)</span></div><div class="card kpi"><b>${nf(tg.jornal)}</b><span>Suma de jornal</span></div><div class="card kpi"><b>${money(tg.bono)}</b><span>Bonos</span></div><div class="card kpi"><b>${uniq(R.filter(r=>num(r.total)).map(r=>r.trabajador)).length}</b><span>Trabajadores con pago</span></div>${E.length?`<div class="card kpi"><b>${money(sum(E,r=>r.total))}</b><span>Enfunde, aparte (no está en el total a pagar)</span></div>`:''}</div>`;
  // enfunde: una fila por semana y trabajador, con sus cintas
