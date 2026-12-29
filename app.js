@@ -819,7 +819,7 @@ function formAct(f,id,re,pre){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.mat
  const defs2=[{k:'t_actividad',l:'Actividad',t:'dl',o:c.actividades,w:'w2',ph:'ej. '+C2.a},{k:'t_cant',l:'Cantidad (rendimiento)',t:'num'},{k:'t_rend',l:'Unidad de rendimiento',t:'sel',o:c.rendimientos},
   {k:'t_cantMat',l:'Cantidad de material',t:'num'},{k:'t_medida',l:'Medida',t:'sel',o:c.medidas},{k:'t_material',l:'Material usado (escriba o elija)',t:'dl',o:listaMat,w:'w2',ph:'Escriba el material'},{k:'t_obs',l:'Observaciones',t:'area',w:'wf'}];
  const r2v={t_rend:'Ninguno',t_medida:'Ninguno',t_cant:0,t_cantMat:0};
- const chips=id?'':`${otrosMatHTML([])}<div style="margin-top:14px"><div class="row" style="justify-content:space-between"><b>Trabajadores de la casilla 1</b><input id="wq" placeholder="Filtrar nombres…" style="max-width:220px"></div><p class="small mute" style="margin:2px 0 6px">Marque uno o varios: se crea un registro por cada trabajador con los mismos datos.</p><div class="chips" id="wch">${c.trabajadores.filter(t=>!esTodo(t)).map(t=>`<label><input type="checkbox" value="${esc(t)}">${esc(t)}</label>`).join('')}</div></div><div id="polv" class="polv" hidden><h3>Cálculo de polvo Ana por flor</h3><p class="small mute" style="margin:0 0 8px">Escriba los kilos y las flores del día, y las flores que polinizó cada trabajador marcado. La app calcula los kilos de cada uno y los pone en «Cantidad de material».</p>
+ const chips=id?'':`${otrosMatHTML([])}<div style="margin-top:14px"><div class="row" style="justify-content:space-between"><b>Trabajadores de la casilla 1</b><span class="row wqr"><input id="wq" placeholder="Filtrar nombres…" aria-label="Filtrar nombres" style="max-width:220px">${esAsis()?'<button type="button" class="sm" id="nwb" aria-expanded="false" aria-controls="nw">+ Agregar nuevo</button>':''}</span></div>${esAsis()?nuevoTrabHTML(f):''}<p class="small mute" style="margin:2px 0 6px">Marque uno o varios: se crea un registro por cada trabajador con los mismos datos.</p><div class="chips" id="wch">${trabajadoresDe(f).map(t=>chipTrab(t)).join('')}</div></div><div id="polv" class="polv" hidden><h3>Cálculo de polvo Ana por flor</h3><p class="small mute" style="margin:0 0 8px">Escriba los kilos y las flores del día, y las flores que polinizó cada trabajador marcado. La app calcula los kilos de cada uno y los pone en «Cantidad de material».</p>
   <div class="fgrid"><label>Kilos utilizados en el día<input id="p_kg" type="number" step="any" inputmode="decimal"></label><label>Flores totales en el día<input id="p_fl" type="number" step="any" inputmode="decimal"></label><label>Kilos por flor<input id="p_kpf" readonly tabindex="-1" style="background:var(--bg);font-weight:700"></label></div>
   <div id="p_ws" style="margin-top:10px"></div></div></div>
   <div id="lab" class="lab" hidden></div>
@@ -834,7 +834,7 @@ function formAct(f,id,re,pre){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.mat
  const B=[];
  if(id&&puede)B.push({l:'Eliminar',c:'del',f:()=>{confirmar('¿Eliminar este registro de actividad?'+((r.consumos||[]).length?' El material que se había descontado vuelve al inventario.':''),async()=>{await DB.del('actividades',id);await traerStock();toast('Eliminado');re()});return false}});
  if(id&&esAsis()){B.push({l:'Marcar observado',c:'ghost',f:async()=>{if(medidaMala())return false;await DB.upd('actividades',id,{...conConsumo(datos(),r),estado:'Observado',nota:$('#rnota').value});await traerStock();toast('Marcado como observado');re()}});B.push({l:'Guardar y marcar revisado',c:'pri',f:async()=>{if(medidaMala())return false;await DB.upd('actividades',id,{...conConsumo(datos(),r),estado:'Revisado',nota:$('#rnota').value,revisadoPor:ME.nombre});await traerStock();toast('Revisado');re()}})}
- else if(puede)B.push({l:id?'Guardar cambios':'Guardar registro',c:f==='palma'?'pri':'pl',f:async()=>{const o=datos();if(!o.fecha){toast('La fecha es obligatoria');return false}if(medidaMala())return false;if(id&&!o.actividad){toast('La actividad es obligatoria');return false}
+ else if(puede)B.push({l:id?'Guardar cambios':'Guardar registro',c:f==='palma'?'pri':'pl',f:async()=>{const o=datos();if(!o.fecha){toast('La fecha es obligatoria');return false}if($('#nw')&&!$('#nw').hidden&&$('#nwn').value.trim()){$('#nwe').textContent='Falta agregar a «'+$('#nwn').value.trim()+'»: pulse Agregar, o Cancelar si no va.';$('#nw').scrollIntoView({block:'center'});$('#nwn').focus();return false}if(medidaMala())return false;if(id&&!o.actividad){toast('La actividad es obligatoria');return false}
   if(id){await DB.upd('actividades',id,{...conConsumo(o,r),estado:esAsis()?r.estado:'Pendiente'});await traerStock();toast(COLA.de(id)?'Cambios guardados en este equipo, por enviar':'Cambios guardados')}
   else{const ws=$$('#wch input:checked').map(x=>x.value),t=leer(dlg,defs2),hay2=!!t.t_actividad;
    if(ws.length&&!o.actividad){toast('Escriba la actividad de la casilla 1');return false}
@@ -860,7 +860,34 @@ function formAct(f,id,re,pre){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.mat
    $('#p_ws').innerHTML=ws.length?`<table class="ptab"><thead><tr><th>Trabajador</th><th>Flores polinizadas</th><th>Kilos utilizados</th></tr></thead><tbody>${ws.map(w=>`<tr><td>${esc(w)}</td><td><input type="number" step="any" inputmode="decimal" data-w="${esc(w)}" value="${esc(flw[w]||'')}"></td><td class="n" data-k="${esc(w)}"></td></tr>`).join('')}</tbody></table>`:'<p class="small mute">Marque los trabajadores para escribir sus flores.</p>';
    const calc=()=>{const P=polvoAna();$$('#p_ws [data-k]').forEach(td=>{const v=P&&P.kpf&&P.flw[td.dataset.k]?r2(P.kpf*P.flw[td.dataset.k]):'';td.textContent=v===''?'':nf(v)+' kg'});llenaMat(P,ws)};
    $$('#p_ws input').forEach(x=>x.oninput=()=>{flw[x.dataset.w]=x.value;calc()});calc()};
-  ['[name=actividad]','#p_kg','#p_fl'].forEach(q=>$(q).addEventListener('input',pinta));$$('#wch input').forEach(x=>x.addEventListener('change',pinta));pinta()}}
+  ['[name=actividad]','#p_kg','#p_fl'].forEach(q=>$(q).addEventListener('input',pinta));$('#wch').addEventListener('change',pinta);if($('#nw'))bindNuevoTrab(f);pinta()}}
+/* --- trabajador, personal o cuadrilla nueva, sin salir del registro (solo la asistente, igual que Catálogos) --- */
+// La lista de la finca más los nombres con actividades de los últimos 60 días que aún no estén en ella (por ejemplo, los cargados desde el Excel).
+function trabajadoresDe(f){const d=pd(today());d.setDate(d.getDate()-60);const lim=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),v=new Set();
+ return [...CAT(f).trabajadores,...(S.actividades||[]).filter(a=>a.finca===f&&a.fecha>=lim).map(a=>String(a.trabajador||'').trim())].filter(t=>t&&!esTodo(t)&&!v.has(normM(t))&&v.add(normM(t)))}
+const chipTrab=(t,on)=>`<label><input type="checkbox" value="${esc(t)}" ${on?'checked':''}>${esc(t)}</label>`;
+const nuevoTrabHTML=f=>`<div id="nw" class="nw" hidden><div class="fgrid"><label>Qué va a agregar<select id="nwt"><option value="t">Trabajador o personal</option><option value="c">Cuadrilla</option></select></label><label class="w2"><span id="nwl">Nombre y apellido</span><input id="nwn" autocomplete="off" maxlength="60"></label></div><p class="small mute" style="margin:8px 0">Queda guardado en la lista de Finca ${esc(FINCAS[f].n)} para los próximos registros.</p><p id="nwe" class="perr" role="alert"></p><div class="row"><button type="button" class="sm pri" id="nwo">Agregar</button><button type="button" class="sm ghost" id="nwx">Cancelar</button></div></div>`;
+async function guardaTrab(f,n){if(CFG.modo==='supabase')await DB.load('catalogos'); // la lista al día, para no borrar lo que se agregó desde otro equipo
+ const L=CAT(f).trabajadores;if(L.some(t=>normM(t)===normM(n)))return;
+ const T=[...L.filter(t=>!esTodo(t)),n,...L.filter(esTodo)];
+ if(S.catalogos.some(x=>x.id===f))await DB.upd('catalogos',f,{trabajadores:T});else await DB.add('catalogos',{id:f,trabajadores:T})}
+function bindNuevoTrab(f){const nw=$('#nw'),b=$('#nwb'),q=$('#wq'),n=$('#nwn'),t=$('#nwt'),er=$('#nwe'),ok=$('#nwo');
+ const abre=v=>{nw.hidden=!v;b.setAttribute('aria-expanded',v);er.textContent='';if(v){if(!n.value)n.value=q.value.trim();n.focus()}else n.value=''};
+ b.onclick=()=>abre(nw.hidden);$('#nwx').onclick=()=>{abre(false);b.focus()};
+ t.onchange=()=>{$('#nwl').textContent=t.value==='c'?'Nombre de la cuadrilla (ej. Embarque)':'Nombre y apellido'};
+ n.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok.click()}};
+ ok.onclick=async()=>{let x=n.value.trim().replace(/\s+/g,' ');er.textContent='';
+  if(t.value==='c'&&x&&!/^cuadrilla\b/i.test(x))x='Cuadrilla de '+x.replace(/^de\s+/i,'');
+  if(!/\p{L}{2}/u.test(x)||/^cuadrilla(\s+de)?$/i.test(x)){er.textContent='Escriba el nombre.';n.focus();return}
+  if(esTodo(x)){er.textContent='«Todo el personal» se registra en la casilla 2.';return}
+  const busca=()=>$$('#wch input').find(i=>normM(i.value)===normM(x));let i=busca();const ya=!!i;
+  if(!ya){ok.disabled=true;ok.textContent='Guardando…';
+   try{await guardaTrab(f,x)}catch(e){console.error(e);if(nw.isConnected)er.textContent=e.red?'Sin internet no se puede agregar a la lista. Intente cuando vuelva la señal.':'No se pudo guardar: '+e.message;return}
+   finally{ok.disabled=false;ok.textContent='Agregar'}
+   toast('Se agregó a la lista: '+x);if(!nw.isConnected)return; // cerró la ventana mientras se guardaba
+   $('#wch').insertAdjacentHTML('afterbegin',chipTrab(x));i=busca()}
+  q.value='';$$('#wch label').forEach(l=>l.hidden=false);i.checked=true;abre(false);i.dispatchEvent(new Event('change',{bubbles:true}));
+  i.closest('label').scrollIntoView({block:'nearest'});i.focus({preventScroll:true});if(ya)toast(i.value+' ya estaba en la lista: quedó marcado')}}
 // Más de un material en la misma actividad (ej. enfunde: cinta + funda + corbatín). Usa la lista del campo «Material usado».
 const otroMatFila=(x,meds)=>`<div class="omat"><input list="f_material_l" data-m="material" aria-label="Material" placeholder="Material" value="${esc(x.material||'')}" autocomplete="off"><input type="number" step="any" inputmode="decimal" data-m="cantMat" aria-label="Cantidad" placeholder="Cantidad" value="${esc(x.cantMat||'')}"><select data-m="medida" aria-label="Medida">${opts(meds,x.medida||'Ninguno')}</select><button type="button" class="sm del" data-rmm aria-label="Quitar material">✕</button></div>`;
 const otrosMatHTML=L=>`<div class="omats"><b>Otros materiales usados</b> <span class="small mute">(ej. además de la cinta: fundas, corbatines, protectores)</span><div id="oml">${L.map(x=>otroMatFila(x,CAT(FIN_ACT).medidas)).join('')}</div><button type="button" class="sm ghost" id="omadd">+ Agregar otro material</button></div>`;
