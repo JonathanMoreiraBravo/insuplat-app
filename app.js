@@ -494,6 +494,7 @@ function xlCompara(f,U){const R=(S.actividades||[]).filter(a=>a.finca===f&&a.fec
  const hay=new Set((S.actividades||[]).filter(a=>a.finca===f&&a.creadoPor!=='Histórico Excel').map(claveAct)),repite=u=>xDescuenta(f,u)&&hay.has(claveAct({...u,finca:f}));
  const choques=libres().filter(repite),nuevos=libres().filter(u=>!repite(u)),cambios=[],iguales=[];pares.forEach((r,u)=>{const d=xDif(u,r);d.k.length?cambios.push({u,r,...d}):iguales.push(u)});
  const fs=new Set(nuevos.map(u=>u.fecha)),sueltos=R.filter(x=>!x.u&&fs.has(x.r.fecha)).map(x=>x.r);
+ const ult=xUltima(f);nuevos.sort((a,b)=>(b.fecha>ult)-(a.fecha>ult)||a.fecha.localeCompare(b.fecha)||a.fila-b.fila); // primero lo posterior a la última fecha ingresada
  return {nuevos,cambios,iguales,sueltos,choques}}
 // Registro que se guarda a partir de una fila nueva.
 function xlRegistro(f,u,pEnf,arch){const n=[...u.notas];let {jornal,precio}=u;const cintas=sum(cintasDe(u),x=>x.cantMat);
@@ -510,9 +511,17 @@ function xlParche(u,r,ks){const p={xl:u.xl};ks.forEach(k=>{if(k==='cant')Object.
  return {...p,consumos:conConsumo(n,r).consumos}}
 const xVer=(o,k)=>k==='fecha'?fdate(o.fecha):k==='cant'?(num(o.cant)?nf(o.cant)+' '+(xNada(o.rend)?'':o.rend):'vacío'):k==='mat'?matTxt(o)||'ninguno':k==='precio'||k==='bono'?precio4(o[k]):k==='jornal'?nf(o[k],4):String(o[k]||'vacío');
 
+/* --- fechas: lo último ingresado, hasta dónde llega el Excel y hoy --- */
+const xUltima=f=>(S.actividades||[]).reduce((m,a)=>a.finca===f&&a.fecha>m&&a.fecha<=today()?a.fecha:m,'');
+const xMas=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const xDia=s=>diaDe(s)+' '+fdate(s);
+// Días de trabajo (sin domingos) desde la última fecha ingresada hasta ayer que el Excel no trae.
+function xFaltan(ult,U){const hay=new Set(U.map(u=>u.fecha)),o=[];if(ult)for(let d=xMas(ult,1);d<today()&&o.length<60;d=xMas(d,1))if(pd(d).getDay()&&!hay.has(d))o.push(d);return o}
+function xFechas(ult,exc,U){const F=xFaltan(ult,U);return `<div class="xl-fe"><span>Última fecha ingresada en el sistema<b>${ult?xDia(ult):'ninguna'}</b></span><span>El Excel llega hasta<b>${exc?xDia(exc):'—'}</b></span><span>Hoy es<b>${xDia(today())}</b></span></div>${exc&&ult&&exc<=ult?'<p class="note">Este Excel no trae días posteriores a la última fecha ingresada. Revise si es el más reciente.</p>':''}${F.length?`<p class="note">El Excel no trae actividades de: <b>${F.map(xDia).join(', ')}</b>. Si esos días se trabajó, complételos en el Excel y vuelva a subirlo.</p>`:''}`}
+
 /* --- ventana --- */
-function subirExcel(f,re){
- modal('Subir Excel · '+FINCAS[f].n,`<p class="note">Suba el Excel de control de actividades de <b>Finca ${esc(FINCAS[f].n)}</b> completo, como lo lleva siempre. El sistema lo compara con lo que ya tiene y le muestra lo que falta. Nada se guarda hasta que pulse <b>Actualizar</b>.</p>
+function subirExcel(f,re){const ult=xUltima(f);
+ modal('Subir Excel · '+FINCAS[f].n,`<p class="note">Suba el Excel de control de actividades de <b>Finca ${esc(FINCAS[f].n)}</b> completo, como lo lleva siempre. El sistema lo compara con lo que ya tiene y le muestra lo que falta. Nada se guarda hasta que pulse <b>Actualizar</b>.</p>${ult?`<p>Última fecha ingresada: <b>${xDia(ult)}</b>. Hoy es ${xDia(today())}.</p>`:''}
  <label class="xl-f">Archivo de Excel (.xlsx)<input type="file" id="xf" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><div id="xo" aria-live="polite"></div>`,[]);
  $('#xf').onchange=async e=>{const a=e.target.files[0],o=$('#xo');if(!a)return;e.target.disabled=true;o.innerHTML='<p class="mute">Leyendo el Excel y comparando con el sistema…</p>';
   try{const filas=await xlLee(await a.arrayBuffer(),f);await xlTrae();if(o.isConnected)xlMuestra(f,re,filas,a.name)}
@@ -523,8 +532,8 @@ const xFirma=c=>JSON.stringify([c.nuevos.map(u=>u.fila),c.cambios.map(x=>[x.u.fi
 function xlMuestra(f,re,filas,arch,aviso=''){const {U,av}=xlUnidades(f,filas),C=xlCompara(f,U),{nuevos,cambios,iguales,sueltos,choques}=C,enf=nuevos.filter(u=>xEnfSinPago(f,u));
  const en=new Set([...nuevos,...cambios.map(x=>x.u)].flatMap(u=>u.filas)),de=L=>L.filter(x=>en.has(x[0])).map(x=>x[1]),pag=av.pago.filter(n=>en.has(n)),kgs=de(av.kg),lot=de(av.lotes); // solo se avisa de lo que se va a cargar o cambiar
  const lee=()=>num($('#xp')?.value||XL_ENFUNDE),fr=u=>'fila '+u.filas.join(', '),lista=(t,L,ab)=>L.length?`<details class="xl-d" ${ab?'open':''}><summary>${t}</summary><ul>${L.map(x=>`<li>${x}</li>`).join('')}</ul></details>`:'';
- const ult=U.reduce((m,u)=>u.fecha>m?u.fecha:m,''),kp=(n,t,c='')=>`<div class="card kpi ${c}"><b>${nf(n,0)}</b><span>${t}</span></div>`;
- const body=`${aviso?`<p class="note">${esc(aviso)}</p>`:''}<p class="mute" style="margin-top:0">${esc(arch)} · llega hasta el ${fdate(ult)||'—'}</p>
+ const exc=U.reduce((m,u)=>u.fecha>m?u.fecha:m,''),ult=xUltima(f),kp=(n,t,c='')=>`<div class="card kpi ${c}"><b>${nf(n,0)}</b><span>${t}</span></div>`;
+ const body=`${aviso?`<p class="note">${esc(aviso)}</p>`:''}<p class="mute" style="margin-top:0">${esc(arch)}</p>${xFechas(ult,exc,U)}
  <div class="grid xl-k">${kp(nuevos.length,nuevos.length===1?'registro nuevo':'registros nuevos')}${kp(iguales.length,'ya estaban, no se tocan')}${kp(cambios.length,cambios.length===1?'es distinto':'son distintos')}</div>
  ${enf.length?`<label class="xl-p">Pago del enfunde por cinta ($)<input id="xp" type="number" step="0.01" min="0" value="${XL_ENFUNDE}"></label><p class="small mute">El Excel trae ${plural(enf.length,'enfunde','enfundes')} sin pago; se paga este valor por cada cinta colocada.</p>`:''}
  ${nuevos.length?`<h3>Registros nuevos</h3><p class="small mute">Se guardan los marcados. Quite la marca de los que no quiera cargar.</p><div class="tw xl-t"><table><thead><tr><th><input type="checkbox" id="xall" checked aria-label="Marcar todos"></th><th>Fila</th><th>Fecha</th><th>Lote</th><th>Trabajador</th><th>Actividad</th><th class="n">Jornal</th><th class="n">Precio</th><th class="n">Total</th><th>Cantidad</th><th>Material</th><th>Observaciones</th></tr></thead><tbody id="xn"></tbody><tfoot id="xt"></tfoot></table></div>`:''}
@@ -549,7 +558,7 @@ function xlMuestra(f,re,filas,arch,aviso=''){const {U,av}=xlUnidades(f,filas),C=
   for(const [i,x] of cambios.entries()){const r=S.actividades.find(a=>a.id===x.r.id);if(!r)continue;await DB.upd('actividades',r.id,sel.has(i)?xlParche(x.u,r,x.k):{xl:x.u.xl});if(sel.has(i))n++}
   await traerStock();re();toast([rows.length?plural(rows.length,'registro nuevo','registros nuevos'):'',n?plural(n,'registro corregido','registros corregidos'):''].filter(Boolean).join(' · ')||'Listo, sin cambios en los registros')}});
  modal('Subir Excel · '+FINCAS[f].n,body,B);
- if(nuevos.length){const p0=()=>{const p=lee();$('#xn').innerHTML=nuevos.map((u,i)=>{const r=xlRegistro(f,u,p,arch);return `<tr class="${quita.has(u)?'xl-no':''}"><td><input type="checkbox" data-n="${i}" ${quita.has(u)?'':'checked'} aria-label="Cargar fila ${u.fila}"></td><td>${u.filas.join(', ')}</td><td>${fdate(u.fecha)}</td><td>${esc(u.lote)}</td><td>${esc(u.trabajador)}</td><td>${esc(u.actividad)}</td><td class="n">${nf(r.jornal)}</td><td class="n">${precio4(r.precio)}</td><td class="n">${money(r.total)}</td><td>${num(u.cant)?nf(u.cant)+' '+esc(xNada(u.rend)?'':u.rend):''}</td><td>${esc(matTxt(u))}</td><td>${esc(u.obs)}${r.nota?`<div class="small mute">${esc(r.nota)}</div>`:''}</td></tr>`}).join('');pie()};
+ if(nuevos.length){const p0=()=>{const p=lee();$('#xn').innerHTML=nuevos.map((u,i)=>{const r=xlRegistro(f,u,p,arch),g=u.fecha>ult,cab=!i||g!==(nuevos[i-1].fecha>ult)?`<tr class="xl-g"><td colspan="12">${g?(ult?'Días nuevos, después del '+fdate(ult):'Todos los días'):'Faltaban en días ya ingresados, hasta el '+fdate(ult)}: ${nuevos.filter(x=>(x.fecha>ult)===g).length}</td></tr>`:'';return cab+`<tr class="${quita.has(u)?'xl-no':''}"><td><input type="checkbox" data-n="${i}" ${quita.has(u)?'':'checked'} aria-label="Cargar fila ${u.fila}"></td><td>${u.filas.join(', ')}</td><td>${fdate(u.fecha)}</td><td>${esc(u.lote)}</td><td>${esc(u.trabajador)}</td><td>${esc(u.actividad)}</td><td class="n">${nf(r.jornal)}</td><td class="n">${precio4(r.precio)}</td><td class="n">${money(r.total)}</td><td>${num(u.cant)?nf(u.cant)+' '+esc(xNada(u.rend)?'':u.rend):''}</td><td>${esc(matTxt(u))}</td><td>${esc(u.obs)}${r.nota?`<div class="small mute">${esc(r.nota)}</div>`:''}</td></tr>`}).join('');pie()};
   const pie=()=>{const p=lee(),R=marcados().map(u=>xlRegistro(f,u,p,arch));$('#xt').innerHTML=`<tr><td></td><td colspan="7">${plural(R.length,'registro','registros')} por guardar</td><td class="n">${money(sum(R,r=>r.total))}</td><td colspan="3"></td></tr>`;const a=$('#xall');a.checked=!quita.size;a.indeterminate=!!quita.size&&quita.size<nuevos.length;
    $('#xs').innerHTML=avisoStock(f,R.filter(r=>r.creadoPor!=='Histórico Excel'))};
   $('#xn').onchange=e=>{const i=e.target.dataset.n;if(i===undefined)return;const u=nuevos[i];e.target.checked?quita.delete(u):quita.add(u);e.target.closest('tr').classList.toggle('xl-no',!e.target.checked);pie()};
