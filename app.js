@@ -448,7 +448,7 @@ function xlUnidades(f,filas){const c=CAT(f),A=(S.actividades||[]).filter(a=>a.fi
   if(u.lote&&!c.lotes.includes(u.lote))av.lotes.push([r.fila,'Fila '+r.fila+': '+u.lote]);
   u.sub=xNada(r.sub)?(f==='palma'?c.subfincas[0]:c.subfincas.find(s=>s.endsWith(u.lote.slice(-4)))||'Finca 2025'):cS(r.sub);
   if(f==='palma'){if(sinMaterial(u.material))u.cantMat=0;else u.medida=xMedidaDe(u.material)}
-  else{const me=normM(r.medida);if(/^(cc|ml|c\.c\.?)$/.test(me)){u.notas.push(nf(u.cantMat)+' CC del Excel pasado a litros');u.cantMat=xr(u.cantMat/1000);u.medida='Lt'}else u.medida=xNada(me)?'Ninguno':cMe(r.medida);
+  else{const me=normM(r.medida);if(/^(cc|ml|c\.c\.?)$/.test(me)||/\d\s*(cc|ml)\b/i.test(r.cantMat)){u.notas.push(nf(u.cantMat)+' CC del Excel pasado a litros');u.cantMat=xr(u.cantMat/1000);u.medida='Lt'}else u.medida=xNada(me)?'Ninguno':cMe(r.medida);
    if(u.medida==='Lt'&&u.cantMat>=100){u.notas.push('El Excel decía '+nf(u.cantMat)+' Lt; se tomó como CC y se pasó a litros');u.cantMat=xr(u.cantMat/1000)}
    if(/^4\.1\./.test(u.actividad)&&/^cinta/i.test(u.material)){u.notas.push('El Excel tenía la actividad 4.1');u.actividad=c.actividades.find(x=>/^7\.4\./.test(x))||u.actividad}
    if(/^7\.1\./.test(u.actividad)&&!u.cant&&u.cantMat){u.cant=u.cantMat;u.rend='Racimos';u.notas.push('Racimos tomados de la cantidad de cinta')}
