@@ -20,7 +20,8 @@ const diaDe=s=>{const d=pd(s);return d?DIAS[d.getDay()]:''};
 const fdate=s=>{const d=pd(s);return d?pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear():''};
 const sum=(a,f)=>a.reduce((s,x)=>s+num(f(x)),0);
 const uniq=a=>[...new Set(a.filter(x=>x!==''&&x!=null))];
-const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2600)};
+// Con una ventana abierta el aviso quedaba detrás y no se podía leer: como «popover» sale siempre encima.
+const toast=m=>{const t=$('#toast');t.textContent=m;if(t.showPopover){if(t.matches(':popover-open'))t.hidePopover();t.showPopover()}t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>{t.classList.remove('on');t._h=setTimeout(()=>t.hidePopover?.(),250)},Math.min(9000,Math.max(2600,m.length*70)))};
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const hashClave=(ced,cl)=>sha('insuplat|'+String(ced).trim()+'|'+cl);
 function cedulaValida(c){c=String(c).trim();if(!/^\d{10}$/.test(c))return false;const p=+c.slice(0,2);if(p<1||(p>24&&p!==30))return false;let s=0;for(let i=0;i<9;i++){let v=+c[i]*(i%2?1:2);if(v>9)v-=9;s+=v}return (10-s%10)%10===+c[9]}
@@ -813,7 +814,7 @@ function colsAct(conFinca,finca){return [{k:'fecha',l:'Fecha',f:fdate},...(conFi
 function formAct(f,id,re,pre){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.materiales,...prods().filter(p=>p.estado!=='Inactivo'&&['Insumos','Materiales'].includes(p.categoria)&&p.descripcion&&!c0.materiales.some(m=>prodPorNombre(m)?.codigo===p.codigo)).map(p=>p.descripcion)]);const ids={};const c=CAT(f),r=id?S.actividades.find(a=>a.id===id):{fecha:today(),sub:c.subfincas[0],jornal:1,bono:0,rend:'Ninguno',medida:'Ninguno',material:'',cantMat:0,cant:0,...(pre||{})};
  const mio=!id||r.creadoPor===ME.nombre;const puede=can('act',f,true)&&(esAsis()||ME.rol==='admin_platano'||(mio&&r.estado!=='Revisado'));
  const defs=[{k:'fecha',l:'Fecha',t:'date',req:1},{k:'sub',l:'Finca / sector',t:'sel',o:c.subfincas,blank:false},{k:'lote',l:'Lote',t:'sel',o:c.lotes},{k:'actividad',l:'Actividad',t:'dl',o:c.actividades,w:'w2'},
-  ...(id?[{k:'trabajador',l:'Trabajador',t:'dl',o:c.trabajadores,w:'w2'}]:[]),{k:'jornal',l:'Jornal (días)',t:'num'},{k:'precio',l:'Precio ($ por jornal)',t:'num'},{k:'bono',l:'Bono ($)',t:'num'},{k:'_total',l:'Total $',t:'calc'},
+  ...(id?[{k:'trabajador',l:'Trabajador',t:'sel',o:trabajadoresEd(f,r.trabajador),w:'w2',blank:false}]:[]),{k:'jornal',l:'Jornal (días)',t:'num'},{k:'precio',l:'Precio ($ por jornal)',t:'num'},{k:'bono',l:'Bono ($)',t:'num'},{k:'_total',l:'Total $',t:'calc'},
   {k:'cant',l:'Cantidad (rendimiento)',t:'num'},{k:'rend',l:'Unidad de rendimiento',t:'sel',o:c.rendimientos},{k:'cantMat',l:'Cantidad de material',t:'num'},{k:'medida',l:'Medida',t:'sel',o:c.medidas},{k:'material',l:'Material usado (escriba o elija)',t:'dl',o:listaMat,w:'w2',ph:'Escriba o elija el material'},{k:'obs',l:'Observaciones',t:'area',w:'wf'}];
  const C2=f==='palma'?{a:'Cosecha de fruta (racimos)',r:'Racimos'}:{a:'7.1. Embarque',r:'Racimos'};
  const defs2=[{k:'t_actividad',l:'Actividad',t:'dl',o:c.actividades,w:'w2',ph:'ej. '+C2.a},{k:'t_cant',l:'Cantidad (rendimiento)',t:'num'},{k:'t_rend',l:'Unidad de rendimiento',t:'sel',o:c.rendimientos},
@@ -831,10 +832,14 @@ function formAct(f,id,re,pre){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.mat
  const filas=()=>{const o=datos();if(id)return [o];const ws=$$('#wch input:checked').map(x=>x.value),P=polvoAna(),t=leer(dlg,defs2);
   return [...(o.actividad?ws:[]).map(w=>P?{...o,cantMat:r2(P.kpf*(P.flw[w]||0)),trabajador:w}:{...o,trabajador:w}),...(t.t_actividad?[{material:t.t_material,cantMat:t.t_cantMat,medida:t.t_medida,trabajador:TODO_P}]:[])]};
  const medidaMala=()=>{for(const x of filas()){const m=consumosDe(x,r).mal[0];if(m){toast(`«${m.material}» se lleva en ${m.p.unidad} en el inventario: escriba la cantidad en ${m.p.unidad} (medida que corresponda o «Ninguno»)`);return true}}return false};
+ const faltaNuevo=()=>{const w=$('#nw'),x=$('#nwn')?.value.trim();if(!w||w.hidden||!x)return false;$('#nwe').textContent='Falta agregar a «'+x+'»: pulse Agregar, o Cancelar si no va.';w.scrollIntoView({block:'center'});$('#nwn').focus();return true};
+ // Al corregir: la base no acepta dos registros con la misma fecha, lote, actividad y trabajador.
+ const repetido=()=>{if(!id||r.creadoPor==='Histórico Excel')return false;const o=leer(dlg,defs),k=claveAct({...o,finca:f});if(k===claveAct(r)||!S.actividades.some(a=>a.id!==id&&a.creadoPor!=='Histórico Excel'&&claveAct(a)===k))return false;
+  toast(`No se guardó: ya hay otro registro de «${o.trabajador}» con esta misma fecha, lote y actividad. Si este está repetido, elimínelo.`);return true};
  const B=[];
  if(id&&puede)B.push({l:'Eliminar',c:'del',f:()=>{confirmar('¿Eliminar este registro de actividad?'+((r.consumos||[]).length?' El material que se había descontado vuelve al inventario.':''),async()=>{await DB.del('actividades',id);await traerStock();toast('Eliminado');re()});return false}});
- if(id&&esAsis()){B.push({l:'Marcar observado',c:'ghost',f:async()=>{if(medidaMala())return false;await DB.upd('actividades',id,{...conConsumo(datos(),r),estado:'Observado',nota:$('#rnota').value});await traerStock();toast('Marcado como observado');re()}});B.push({l:'Guardar y marcar revisado',c:'pri',f:async()=>{if(medidaMala())return false;await DB.upd('actividades',id,{...conConsumo(datos(),r),estado:'Revisado',nota:$('#rnota').value,revisadoPor:ME.nombre});await traerStock();toast('Revisado');re()}})}
- else if(puede)B.push({l:id?'Guardar cambios':'Guardar registro',c:f==='palma'?'pri':'pl',f:async()=>{const o=datos();if(!o.fecha){toast('La fecha es obligatoria');return false}if($('#nw')&&!$('#nw').hidden&&$('#nwn').value.trim()){$('#nwe').textContent='Falta agregar a «'+$('#nwn').value.trim()+'»: pulse Agregar, o Cancelar si no va.';$('#nw').scrollIntoView({block:'center'});$('#nwn').focus();return false}if(medidaMala())return false;if(id&&!o.actividad){toast('La actividad es obligatoria');return false}
+ if(id&&esAsis()){B.push({l:'Marcar observado',c:'ghost',f:async()=>{if(faltaNuevo()||medidaMala()||repetido())return false;await DB.upd('actividades',id,{...conConsumo(datos(),r),estado:'Observado',nota:$('#rnota').value});await traerStock();toast('Marcado como observado');re()}});B.push({l:'Guardar y marcar revisado',c:'pri',f:async()=>{if(faltaNuevo()||medidaMala()||repetido())return false;await DB.upd('actividades',id,{...conConsumo(datos(),r),estado:'Revisado',nota:$('#rnota').value,revisadoPor:ME.nombre});await traerStock();toast('Revisado');re()}})}
+ else if(puede)B.push({l:id?'Guardar cambios':'Guardar registro',c:f==='palma'?'pri':'pl',f:async()=>{const o=datos();if(!o.fecha){toast('La fecha es obligatoria');return false}if(faltaNuevo()||medidaMala())return false;if(id&&!o.actividad){toast('La actividad es obligatoria');return false}if(repetido())return false
   if(id){await DB.upd('actividades',id,{...conConsumo(o,r),estado:esAsis()?r.estado:'Pendiente'});await traerStock();toast(COLA.de(id)?'Cambios guardados en este equipo, por enviar':'Cambios guardados')}
   else{const ws=$$('#wch input:checked').map(x=>x.value),t=leer(dlg,defs2),hay2=!!t.t_actividad;
    if(ws.length&&!o.actividad){toast('Escriba la actividad de la casilla 1');return false}
@@ -847,11 +852,12 @@ function formAct(f,id,re,pre){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.mat
    if(hay2){const o2=conLab(calcAct({fecha:o.fecha,sub:o.sub,lote:o.lote,actividad:t.t_actividad,jornal:0,precio:0,bono:0,cant:t.t_cant,rend:t.t_rend||'Ninguno',cantMat:t.t_cantMat,medida:t.t_medida||'Ninguno',material:t.t_material,obs:t.t_obs}));
     msg.push('Casilla 2: '+await guardarActs(f,o2,[TODO_P],ids))}
    await traerStock();toast(msg.join(' · '))}re()}});
- modal((id?'Actividad':'Nueva actividad')+' · '+FINCAS[f].n,`${!puede&&id?'<p class="note">Solo lectura: este registro ya fue revisado o pertenece a otro usuario.</p>':''}${id?`<div class="fgrid">${defs.map(d=>F(d,r[d.k])).join('')}</div>${otrosMatHTML(r.otrosMat||[])}<div id="lab" class="lab" hidden></div><div id="stk" class="stk" aria-live="polite"></div>`:`<div class="fgrid">${defs.slice(0,3).map(d=>F(d,r[d.k])).join('')}</div><div class="casilla c1"><h3>Casilla 1 · Trabajadores <span class="small mute">(con pago)</span></h3><div class="fgrid">${defs.slice(3).map(d=>F(d,r[d.k])).join('')}</div>`}${chips}${rev}`,B);
+ modal((id?'Actividad':'Nueva actividad')+' · '+FINCAS[f].n,`${!puede&&id?'<p class="note">Solo lectura: este registro ya fue revisado o pertenece a otro usuario.</p>':''}${id?`<div class="fgrid">${defs.map(d=>F(d,r[d.k])+(d.k==='trabajador'&&esAsis()?`<div class="wf"><button type="button" class="sm" id="nwb" aria-expanded="false" aria-controls="nw">+ Agregar nuevo trabajador o cuadrilla</button>${nuevoTrabHTML(f)}</div>`:'')).join('')}</div>${otrosMatHTML(r.otrosMat||[])}<div id="lab" class="lab" hidden></div><div id="stk" class="stk" aria-live="polite"></div>`:`<div class="fgrid">${defs.slice(0,3).map(d=>F(d,r[d.k])).join('')}</div><div class="casilla c1"><h3>Casilla 1 · Trabajadores <span class="small mute">(con pago)</span></h3><div class="fgrid">${defs.slice(3).map(d=>F(d,r[d.k])).join('')}</div>`}${chips}${rev}`,B);
  const upd=()=>{const o=leer(dlg,defs);$('#f__total').value=money(o.jornal*o.precio+o.bono)};dlg.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',upd));upd();
  LAB=labForm(f,r,id,filas);const vis=()=>{const e=$('#stk');if(e)e.innerHTML=avisoStock(f,filas(),r);LAB.pinta()};bindOtrosMat(c.medidas,vis);
  const cuerpo=dlg.querySelector('.db');cuerpo.addEventListener('input',()=>setTimeout(vis));cuerpo.addEventListener('change',()=>setTimeout(vis));vis();
  if(CFG.modo==='supabase')Promise.all([DB.load('movs'),DB.load('productos')]).then(()=>{if(cuerpo.isConnected)vis()}).catch(()=>{});
+ if(id&&$('#nw'))bindNuevoTrab(f);
  if(!id){$('[name=t_actividad]').oninput=e=>{const u=$('[name=t_rend]');if(/racimo|cosecha|embarque|enfund/i.test(e.target.value)&&u.value==='Ninguno')u.value='Racimos'};$('#wq').oninput=e=>{const q=e.target.value.toLowerCase();$$('#wch label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q))};
   const flw={};
   const pinta=()=>{const on=/poliniz/i.test($('[name=actividad]').value);$('#polv').hidden=!on;if(!on){llenaMat(null,[]);return}
@@ -865,27 +871,31 @@ function formAct(f,id,re,pre){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.mat
 // La lista de la finca más los nombres con actividades de los últimos 60 días que aún no estén en ella (por ejemplo, los cargados desde el Excel).
 function trabajadoresDe(f){const d=pd(today());d.setDate(d.getDate()-60);const lim=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),v=new Set();
  return [...CAT(f).trabajadores,...(S.actividades||[]).filter(a=>a.finca===f&&a.fecha>=lim).map(a=>String(a.trabajador||'').trim())].filter(t=>t&&!esTodo(t)&&!v.has(normM(t))&&v.add(normM(t)))}
+// Al corregir un registro: el nombre que tiene, todos los de la finca en orden alfabético y «Todo el personal».
+const trabajadoresEd=(f,t)=>[...trabajadoresDe(f).filter(x=>normM(x)!==normM(t)),...(t&&!esTodo(t)?[t]:[])].sort((a,b)=>a.localeCompare(b,'es')).concat(esTodo(t)?t:TODO_P);
 const chipTrab=(t,on)=>`<label><input type="checkbox" value="${esc(t)}" ${on?'checked':''}>${esc(t)}</label>`;
 const nuevoTrabHTML=f=>`<div id="nw" class="nw" hidden><div class="fgrid"><label>Qué va a agregar<select id="nwt"><option value="t">Trabajador o personal</option><option value="c">Cuadrilla</option></select></label><label class="w2"><span id="nwl">Nombre y apellido</span><input id="nwn" autocomplete="off" maxlength="60"></label></div><p class="small mute" style="margin:8px 0">Queda guardado en la lista de Finca ${esc(FINCAS[f].n)} para los próximos registros.</p><p id="nwe" class="perr" role="alert"></p><div class="row"><button type="button" class="sm pri" id="nwo">Agregar</button><button type="button" class="sm ghost" id="nwx">Cancelar</button></div></div>`;
 async function guardaTrab(f,n){if(CFG.modo==='supabase')await DB.load('catalogos'); // la lista al día, para no borrar lo que se agregó desde otro equipo
  const L=CAT(f).trabajadores;if(L.some(t=>normM(t)===normM(n)))return;
  const T=[...L.filter(t=>!esTodo(t)),n,...L.filter(esTodo)];
  if(S.catalogos.some(x=>x.id===f))await DB.upd('catalogos',f,{trabajadores:T});else await DB.add('catalogos',{id:f,trabajadores:T})}
-function bindNuevoTrab(f){const nw=$('#nw'),b=$('#nwb'),q=$('#wq'),n=$('#nwn'),t=$('#nwt'),er=$('#nwe'),ok=$('#nwo');
- const abre=v=>{nw.hidden=!v;b.setAttribute('aria-expanded',v);er.textContent='';if(v){if(!n.value)n.value=q.value.trim();n.focus()}else n.value=''};
+// Sirve en «Nueva actividad» (marca la casilla) y al corregir un registro (lo elige en la lista «Trabajador»).
+function bindNuevoTrab(f){const sel=$('select[name=trabajador]'),nw=$('#nw'),b=$('#nwb'),q=$('#wq'),n=$('#nwn'),t=$('#nwt'),er=$('#nwe'),ok=$('#nwo');
+ const abre=v=>{nw.hidden=!v;b.setAttribute('aria-expanded',v);er.textContent='';if(v){if(!n.value&&q)n.value=q.value.trim();n.focus()}else n.value=''};
  b.onclick=()=>abre(nw.hidden);$('#nwx').onclick=()=>{abre(false);b.focus()};
  t.onchange=()=>{$('#nwl').textContent=t.value==='c'?'Nombre de la cuadrilla (ej. Embarque)':'Nombre y apellido'};
  n.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok.click()}};
  ok.onclick=async()=>{let x=n.value.trim().replace(/\s+/g,' ');er.textContent='';
   if(t.value==='c'&&x&&!/^cuadrilla\b/i.test(x))x='Cuadrilla de '+x.replace(/^de\s+/i,'');
   if(!/\p{L}{2}/u.test(x)||/^cuadrilla(\s+de)?$/i.test(x)){er.textContent='Escriba el nombre.';n.focus();return}
-  if(esTodo(x)){er.textContent='«Todo el personal» se registra en la casilla 2.';return}
-  const busca=()=>$$('#wch input').find(i=>normM(i.value)===normM(x));let i=busca();const ya=!!i;
+  if(esTodo(x)){er.textContent=(sel?'«Todo el personal» ya está al final de la lista.':'«Todo el personal» se registra en la casilla 2.');return}
+  const busca=()=>(sel?[...sel.options]:$$('#wch input')).find(i=>normM(i.value)===normM(x));let i=busca();const ya=!!i;
   if(!ya){ok.disabled=true;ok.textContent='Guardando…';
    try{await guardaTrab(f,x)}catch(e){console.error(e);if(nw.isConnected)er.textContent=e.red?'Sin internet no se puede agregar a la lista. Intente cuando vuelva la señal.':'No se pudo guardar: '+e.message;return}
    finally{ok.disabled=false;ok.textContent='Agregar'}
    toast('Se agregó a la lista: '+x);if(!nw.isConnected)return; // cerró la ventana mientras se guardaba
-   $('#wch').insertAdjacentHTML('afterbegin',chipTrab(x));i=busca()}
+   if(sel)sel.add(new Option(x),0);else $('#wch').insertAdjacentHTML('afterbegin',chipTrab(x));i=busca()}
+  if(sel){sel.value=i.value;abre(false);sel.dispatchEvent(new Event('change',{bubbles:true}));sel.focus();if(ya)toast(i.value+' ya estaba en la lista: quedó elegido');return}
   q.value='';$$('#wch label').forEach(l=>l.hidden=false);i.checked=true;abre(false);i.dispatchEvent(new Event('change',{bubbles:true}));
   i.closest('label').scrollIntoView({block:'nearest'});i.focus({preventScroll:true});if(ya)toast(i.value+' ya estaba en la lista: quedó marcado')}}
 // Más de un material en la misma actividad (ej. enfunde: cinta + funda + corbatín). Usa la lista del campo «Material usado».
