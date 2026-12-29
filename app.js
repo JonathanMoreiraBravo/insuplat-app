@@ -952,17 +952,18 @@ function lista(m,{key,rows,cols,click,filtros=[],campos=[]}){const out=document.
 const bcoSigno=r=>r.tipo==='Débito'?-num(r.monto):num(r.monto);
 const bcoOrden=(a,b)=>(b.tipo==='Saldo inicial')-(a.tipo==='Saldo inicial')||(a.fecha||'').localeCompare(b.fecha||'')||num(a.orden)-num(b.orden);
 const bcoFilas=()=>{let s=0;return [...(S.bancos||[])].sort(bcoOrden).map((r,i)=>({...r,_n:i+1,_saldo:s=r2(s+bcoSigno(r))}))};
+const BCO_CONC={'Débito':['Transf. Directa','Transf. Interbancaria','IVA cobrado','Comisión transferencia interbancaria enviada'],'Crédito':[]};
 function vBancos(m){const k='bancos',re=()=>vBancos(m),T=bcoFilas(),hayIni=T.some(r=>r.tipo==='Saldo inicial'),saldo=T.length?T[T.length-1]._saldo:0;
  FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',tipo:''};
  const abre=(id,tipo0)=>{const r=id?S.bancos.find(x=>x.id===id):null;if(id&&!r)return;const tipo=r?r.tipo:tipo0,ini=tipo==='Saldo inicial',deb=tipo==='Débito',orden=r?num(r.orden):Date.now();
   // saldo que queda justo después de este movimiento, con la fecha y el monto escritos en el formulario
   const queda=o=>{const y={...o,tipo,orden};return r2(sum(S.bancos.filter(x=>x.id!==id&&bcoOrden(x,y)<0),bcoSigno)+bcoSigno(y))};
-  const bancos=uniq(S.bancos.map(x=>x.banco)),defs=[{k:'fecha',l:'Fecha',t:'date',req:1},...(ini?[]:[{k:'documento',l:'Número de documento'}]),{k:'concepto',l:'Concepto',t:'dl',o:uniq(S.bancos.filter(x=>x.tipo===tipo).map(x=>x.concepto)),w:'w2',req:1},
-   ...(deb?[{k:'cuenta',l:'Cuenta beneficiaria'},{k:'banco',l:'Banco beneficiario',t:'dl',o:bancos}]:[]),{k:'monto',l:'Monto $',t:'num',req:1},{k:'_s',l:'Saldo que queda',t:'calc',fmt:o=>money(queda(o))},{k:'obs',l:'Observación',t:'area',w:'wf'}];
+  const bancos=uniq(S.bancos.map(x=>x.banco)),defs=[{k:'fecha',l:'Fecha',t:'date',req:1},...(ini?[]:[{k:'documento',l:'Número de documento'}]),{k:'concepto',l:'Concepto',t:'dl',o:uniq([...(BCO_CONC[tipo]||[]),...S.bancos.filter(x=>x.tipo===tipo).map(x=>x.concepto)]),w:'w2',req:1},
+   ...(deb?[{k:'beneficiario',l:'Beneficiario',t:'dl',o:uniq(S.bancos.map(x=>x.beneficiario)).sort(),w:'w2'},{k:'cuenta',l:'Cuenta beneficiaria'},{k:'banco',l:'Banco beneficiario',t:'dl',o:bancos}]:[]),{k:'monto',l:'Monto $',t:'num',req:1},{k:'_s',l:'Saldo que queda',t:'calc',fmt:o=>money(queda(o))},{k:'obs',l:'Observación',t:'area',w:'wf'}];
   crud({tabla:'bancos',mod:'bancos',titulo:tipo,defs,re,nuevo:ini?{concepto:'Saldo inicial'}:{},calc:o=>({...o,monto:ini?r2(o.monto):Math.abs(r2(o.monto)),tipo,orden})})(id)};
  const R=aplicaFiltro(T,k,['tipo']).sort((a,b)=>b._n-a._n),de=t=>sum(R.filter(r=>r.tipo===t),r=>r.monto),nMov=R.filter(r=>r.tipo!=='Saldo inicial').length;
  const firma=r=>(r.tipo==='Débito'?'-':'')+money(r.monto);
- const cols=[{k:'fecha',l:'Fecha',f:fdate},{k:'concepto',l:'Concepto'},{k:'documento',l:'N° de documento'},{k:'tipo',l:'Tipo',h:r=>`<span class="st ${r.tipo==='Crédito'?'s-Revisado':r.tipo==='Débito'?'s-Observado':'s-Pendiente'}">${esc(r.tipo)}</span>`},{k:'cuenta',l:'Cuenta beneficiaria'},{k:'banco',l:'Banco beneficiario'},
+ const cols=[{k:'fecha',l:'Fecha',f:fdate},{k:'concepto',l:'Concepto'},{k:'documento',l:'N° de documento'},{k:'tipo',l:'Tipo',h:r=>`<span class="st ${r.tipo==='Crédito'?'s-Revisado':r.tipo==='Débito'?'s-Observado':'s-Pendiente'}">${esc(r.tipo)}</span>`},{k:'beneficiario',l:'Beneficiario'},{k:'cuenta',l:'Cuenta beneficiaria'},{k:'banco',l:'Banco beneficiario'},
   {k:'monto',l:'Monto',n:1,v:bcoSigno,h:r=>`<span style="white-space:nowrap">${firma(r)}</span>`},{k:'_saldo',l:'Saldo',n:1,f:money},{k:'obs',l:'Observación'}];
  const kpi=(v,t)=>`<div class="card kpi"><b>${v}</b><span>${t}</span></div>`;
  m.innerHTML=`<div class="head"><div><h1>Bancos</h1><p class="mute" style="margin:0">Débitos y créditos de la cuenta. El saldo se calcula solo con cada movimiento.</p></div><div class="row noprint"><button class="pri" data-n="Débito">+ Débito</button><button class="pri" data-n="Crédito">+ Crédito</button>${hayIni?'':'<button class="ghost" data-n="Saldo inicial">+ Saldo inicial</button>'}<button class="ghost" id="exp">Exportar</button><button class="ghost" id="pdf">Descargar PDF</button></div></div>
@@ -1453,7 +1454,7 @@ const loteTxt=v=>!v||v==='(sin lote)'?'Sin lote':/^(lote|todos)/i.test(v)?String
 function carasPDF(base,sem=isoWeek){const hay=k=>base.some(r=>r[k]!==undefined&&r[k]!=='');const A=[];
  if(hay('fecha'))A.push({k:'semana',l:'Semana',todo:'Todas',id:r=>r.fecha?lunes(r.fecha)+'|'+sem(r.fecha):'',t:r=>r.fecha?`Semana ${sem(r.fecha)} (${rangoSem(r.fecha)})`:'Sin fecha',desc:1});
  if(hay('lote'))A.push({k:'lote',l:'Lote',todo:'Todos',id:r=>loteTxt(r.lote||(r.todosLotes?TODOS_L:'')),t:r=>loteTxt(r.lote||(r.todosLotes?TODOS_L:''))});
- [['trabajador','Trabajador'],['cliente','Cliente'],['categoria','Categoría','Todas']].forEach(([k,l,todo])=>{if(hay(k))A.push({k,l,todo:todo||'Todos',id:r=>String(r[k]||''),t:r=>r[k]||'(sin '+l.toLowerCase()+')'})});
+ [['trabajador','Trabajador'],['cliente','Cliente'],['beneficiario','Beneficiario'],['categoria','Categoría','Todas']].forEach(([k,l,todo])=>{if(hay(k))A.push({k,l,todo:todo||'Todos',id:r=>String(r[k]||''),t:r=>r[k]||'(sin '+l.toLowerCase()+')'})});
  if(hay('proveedor')&&!hay('cliente'))A.push({k:'proveedor',l:'Proveedor',todo:'Todos',id:r=>String(r.proveedor||''),t:r=>r.proveedor||'(sin proveedor)'});
  if(hay('fecha'))A.push({k:'dia',l:'Día',solo:1,id:r=>r.fecha||'',t:r=>r.fecha?diaDe(r.fecha)[0].toUpperCase()+diaDe(r.fecha).slice(1)+' '+fdate(r.fecha):'Sin fecha'});
  return A}
