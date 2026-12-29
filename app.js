@@ -163,7 +163,8 @@ async function enviarUno(e){const url='actividades?id=eq.'+encodeURIComponent(e.
   if(e.forzar&&e.forzar!==e.id){await DB.load('actividades',ms*2);const g=S.actividades.find(a=>a.id===e.forzar);if(g){if(!puedeSobre(g))throw choque('El registro que ya existe fue revisado o es de otra persona.',false,g);const{id,...x}=g;await cambia(id,{...x,...d,creadoPor:x.creadoPor,creadoEn:x.creadoEn,editadoEn:ya,editadoPor:ME.nombre});return}}
   try{await mete();return}catch(x){if(!esDupl(x))throw x}
   const y=await trae();
-  if(!y){await DB.load('actividades',ms*2);const g=S.actividades.find(a=>a.id!==e.id&&a.creadoPor!=='Histórico Excel'&&claveAct(a)===claveAct(d)&&!COLA.de(a.id));if(!g)throw new Error('La base no aceptó el registro.');
+  if(!y){await DB.load('actividades',ms*2);if(num(d.nRep)>1){d.nRep=sigRep(igualesA(d.finca,d,d.trabajador,e.id));await mete();return} // se pidió guardarlo aparte
+   const g=S.actividades.find(a=>a.id!==e.id&&a.creadoPor!=='Histórico Excel'&&claveAct(a)===claveAct(d)&&!COLA.de(a.id));if(!g)throw new Error('La base no aceptó el registro.');
    if(mismo(g,d,['jornal','precio','bono','cant','rend','cantMat','medida','material','otrosMat','obs']))return;
    throw choque(`Ya había un registro igual (misma fecha, lote, actividad y trabajador), ingresado por ${g.creadoPor||'otra persona'}, con otros valores.`,puedeSobre(g),g)}
   if(e.v1===e.v||mismo(y,d,Object.keys(d).filter(k=>k!=='consumos'&&k!=='enviadoEn')))return; // el envío anterior sí llegó, solo se perdió la respuesta
@@ -827,19 +828,23 @@ function formAct(f,id,re,pre){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.mat
   <div class="casilla c2"><h3>Casilla 2 · Todo el personal <span class="small mute">(sin pago · misma fecha, finca y lote)</span></h3><p class="small mute" style="margin:0 0 8px">Ej.: Cosecha de fruta (racimos) · 1313 Racimos. Si no aplica, deje la actividad vacía y solo se guarda la casilla 1.</p><div class="fgrid">${defs2.map(d=>F(d,r2v[d.k])).join('')}</div></div><div id="stk" class="stk" aria-live="polite"></div>`;
  const rev=id&&esAsis()?`<div class="card" style="margin-top:14px;background:var(--bg)"><b>Revisión</b> ${estado(r.estado)}<label style="margin-top:8px">Nota para el responsable<input id="rnota" value="${esc(r.nota||'')}"></label><p class="small mute" style="margin:6px 0 0">Registrado por ${esc(r.creadoPor)} ${r.creadoEn?'el '+new Date(r.creadoEn).toLocaleString('es-EC'):''}${r.enviadoEn?' sin internet, llegó al sistema el '+new Date(r.enviadoEn).toLocaleString('es-EC'):''}${r.editadoPor?' · editado por '+esc(r.editadoPor):''}</p></div>`:'';
  // Lo que se guardará: en registros nuevos, uno por trabajador marcado más el de «Todo el personal».
- let LAB=null;const conLab=o=>{const l=LAB?.leer();return l&&laborDe(f,o.actividad)===LAB.tipo()?{...o,lab:l}:l===null?{...o,lab:null}:o}; // datos de la labor (plantas, hectáreas…), los mismos para todos los trabajadores marcados
- const datos=()=>conLab({...calcAct(leer(dlg,defs)),otrosMat:leerOtrosMat()});
+ let LAB=null,nRep=0;const conLab=o=>{const l=LAB?.leer();return l&&laborDe(f,o.actividad)===LAB.tipo()?{...o,lab:l}:l===null?{...o,lab:null}:o}; // datos de la labor (plantas, hectáreas…), los mismos para todos los trabajadores marcados
+ const datos=()=>conLab({...calcAct(leer(dlg,defs)),otrosMat:leerOtrosMat(),...(nRep?{nRep}:{})});
  const filas=()=>{const o=datos();if(id)return [o];const ws=$$('#wch input:checked').map(x=>x.value),P=polvoAna(),t=leer(dlg,defs2);
   return [...(o.actividad?ws:[]).map(w=>P?{...o,cantMat:r2(P.kpf*(P.flw[w]||0)),trabajador:w}:{...o,trabajador:w}),...(t.t_actividad?[{material:t.t_material,cantMat:t.t_cantMat,medida:t.t_medida,trabajador:TODO_P}]:[])]};
  const medidaMala=()=>{for(const x of filas()){const m=consumosDe(x,r).mal[0];if(m){toast(`«${m.material}» se lleva en ${m.p.unidad} en el inventario: escriba la cantidad en ${m.p.unidad} (medida que corresponda o «Ninguno»)`);return true}}return false};
  const faltaNuevo=()=>{const w=$('#nw'),x=$('#nwn')?.value.trim();if(!w||w.hidden||!x)return false;$('#nwe').textContent='Falta agregar a «'+x+'»: pulse Agregar, o Cancelar si no va.';w.scrollIntoView({block:'center'});$('#nwn').focus();return true};
- // Al corregir: la base no acepta dos registros con la misma fecha, lote, actividad y trabajador.
- const repetido=()=>{if(!id||r.creadoPor==='Histórico Excel')return false;const o=leer(dlg,defs),k=claveAct({...o,finca:f});if(k===claveAct(r)||!S.actividades.some(a=>a.id!==id&&a.creadoPor!=='Histórico Excel'&&claveAct(a)===k))return false;
-  toast(`No se guardó: ya hay otro registro de «${o.trabajador}» con esta misma fecha, lote y actividad. Si este está repetido, elimínelo.`);return true};
+ // Si ya hay un registro igual (fecha, lote, actividad y trabajador) no se guarda nada hasta que la persona elija qué hacer.
+ let DUP='',BOT=null;const quitaDup=()=>{DUP='';const e=$('#dup');if(e){e.hidden=true;e.innerHTML=''}};
+ const pideDup=(L,cambiar)=>{const e=$('#dup'),hora=a=>a.creadoEn?' el '+new Date(a.creadoEn).toLocaleString('es-EC',{dateStyle:'short',timeStyle:'short'}):'',uno=L.length===1;
+  e.innerHTML=`<h3>${uno?'Ya hay un registro igual':'Ya hay registros iguales'}. Todavía no se guardó.</h3><p class="small">Misma fecha, lote, actividad y trabajador:</p><ul>${L.map(a=>`<li><b>${esc(a.trabajador)}</b> · ${esc(a.actividad)} · ${nf(a.jornal)} jornal · ${money(a.total)}${num(a.cant)?' · '+nf(a.cant)+' '+esc(a.rend):''}<div class="small mute">Lo ingresó ${esc(a.creadoPor)}${hora(a)}</div></li>`).join('')}</ul><div class="row"><button type="button" class="sm pri" data-dup="aparte">Es otro trabajo: guardar aparte</button>${cambiar?'<button type="button" class="sm ghost" data-dup="reemplazar">Es el mismo: reemplazarlo</button>':''}<button type="button" class="sm ghost" data-dup="">No guardar</button></div>`;
+  e.querySelectorAll('[data-dup]').forEach(b=>b.onclick=()=>{const m=b.dataset.dup;quitaDup();if(m){DUP=m;BOT.click()}});e.hidden=false;e.scrollIntoView({block:'center'});e.querySelector('button').focus({preventScroll:true})};
+ const repetido=()=>{const modo=DUP;DUP='';if(!id||r.creadoPor==='Histórico Excel')return false;const o={...leer(dlg,defs),finca:f},base=a=>claveAct({...a,nRep:0});nRep=0;if(base(o)===base(r))return false;
+  const L=igualesA(f,o,o.trabajador,id);if(!L.length)return false;if(modo==='aparte'){nRep=sigRep(L);return false}pideDup(L,false);return true};
  const B=[];
  if(id&&puede)B.push({l:'Eliminar',c:'del',f:()=>{confirmar('¿Eliminar este registro de actividad?'+((r.consumos||[]).length?' El material que se había descontado vuelve al inventario.':''),async()=>{await DB.del('actividades',id);await traerStock();toast('Eliminado');re()});return false}});
  if(id&&esAsis()){B.push({l:'Marcar observado',c:'ghost',f:async()=>{if(faltaNuevo()||medidaMala()||repetido())return false;await DB.upd('actividades',id,{...conConsumo(datos(),r),estado:'Observado',nota:$('#rnota').value});await traerStock();toast('Marcado como observado');re()}});B.push({l:'Guardar y marcar revisado',c:'pri',f:async()=>{if(faltaNuevo()||medidaMala()||repetido())return false;await DB.upd('actividades',id,{...conConsumo(datos(),r),estado:'Revisado',nota:$('#rnota').value,revisadoPor:ME.nombre});await traerStock();toast('Revisado');re()}})}
- else if(puede)B.push({l:id?'Guardar cambios':'Guardar registro',c:f==='palma'?'pri':'pl',f:async()=>{const o=datos();if(!o.fecha){toast('La fecha es obligatoria');return false}if(faltaNuevo()||medidaMala())return false;if(id&&!o.actividad){toast('La actividad es obligatoria');return false}if(repetido())return false
+ else if(puede)B.push({l:id?'Guardar cambios':'Guardar registro',c:f==='palma'?'pri':'pl',f:async()=>{const modo=DUP;let o=datos();if(!o.fecha){toast('La fecha es obligatoria');return false}if(faltaNuevo()||medidaMala())return false;if(id&&!o.actividad){toast('La actividad es obligatoria');return false}if(repetido())return false;if(id)o=datos()
   if(id){await DB.upd('actividades',id,{...conConsumo(o,r),estado:esAsis()?r.estado:'Pendiente'});await traerStock();toast(COLA.de(id)?'Cambios guardados en este equipo, por enviar':'Cambios guardados')}
   else{const ws=$$('#wch input:checked').map(x=>x.value),t=leer(dlg,defs2),hay2=!!t.t_actividad;
    if(ws.length&&!o.actividad){toast('Escriba la actividad de la casilla 1');return false}
@@ -847,15 +852,19 @@ function formAct(f,id,re,pre){FIN_ACT=f;const c0=CAT(f),listaMat=uniq([...c0.mat
    if(!ws.length&&!hay2){toast('Llene la casilla 1 (trabajadores) o la casilla 2 (Todo el personal)');return false}
    const P=polvoAna();if(P){if(!(P.kg>0&&P.fl>0)){toast('Escriba los kilos y las flores totales del día');return false}
     const falta=ws.filter(w=>!(P.flw[w]>0));if(falta.length){toast('Escriba las flores polinizadas de: '+falta.join(', '));return false}}
-   const msg=[];if(ws.length){if(P){const res=[];for(const w of ws)res.push(await guardarActs(f,{...o,cant:P.flw[w],rend:'Flores',cantMat:r2(P.kpf*P.flw[w]),medida:o.medida&&o.medida!=='Ninguno'?o.medida:'Kg',material:o.material&&o.material!=='Ninguno'?o.material:(c.materiales.find(m=>/polvo ana/i.test(m))||'Polvo Ana'),kgDia:P.kg,floresDia:P.fl,kgPorFlor:P.kpf},[w],ids));msg.push('Casilla 1: '+ws.length+' trabajador(es) con su polvo Ana')}
-    else msg.push('Casilla 1: '+await guardarActs(f,o,ws,ids))}
+   if(!modo){if(CFG.modo==='supabase')try{await DB.load('actividades',15000)}catch(e){if(!pasajero(e))throw e}
+    const X=[...ws.map(w=>[w,o]),...(hay2?[[TODO_P,{...o,actividad:t.t_actividad}]]:[])].filter(([w])=>!(ids[w]&&S.actividades.some(a=>a.id===ids[w]))).map(([w,x])=>igualesA(f,x,w)).filter(L=>L.length);
+    if(X.length){pideDup(X.flat(),X.every(L=>L.length===1&&puedeAct(L[0])));return false}}
+   const msg=[];if(ws.length){if(P){const res=[];for(const w of ws)res.push(await guardarActs(f,{...o,cant:P.flw[w],rend:'Flores',cantMat:r2(P.kpf*P.flw[w]),medida:o.medida&&o.medida!=='Ninguno'?o.medida:'Kg',material:o.material&&o.material!=='Ninguno'?o.material:(c.materiales.find(m=>/polvo ana/i.test(m))||'Polvo Ana'),kgDia:P.kg,floresDia:P.fl,kgPorFlor:P.kpf},[w],ids,modo));msg.push('Casilla 1: '+ws.length+' trabajador(es) con su polvo Ana')}
+    else msg.push('Casilla 1: '+await guardarActs(f,o,ws,ids,modo))}
    if(hay2){const o2=conLab(calcAct({fecha:o.fecha,sub:o.sub,lote:o.lote,actividad:t.t_actividad,jornal:0,precio:0,bono:0,cant:t.t_cant,rend:t.t_rend||'Ninguno',cantMat:t.t_cantMat,medida:t.t_medida||'Ninguno',material:t.t_material,obs:t.t_obs}));
-    msg.push('Casilla 2: '+await guardarActs(f,o2,[TODO_P],ids))}
+    msg.push('Casilla 2: '+await guardarActs(f,o2,[TODO_P],ids,modo))}
    await traerStock();toast(msg.join(' · '))}re()}});
- modal((id?'Actividad':'Nueva actividad')+' · '+FINCAS[f].n,`${!puede&&id?'<p class="note">Solo lectura: este registro ya fue revisado o pertenece a otro usuario.</p>':''}${id?`<div class="fgrid">${defs.map(d=>F(d,r[d.k])+(d.k==='trabajador'&&esAsis()?`<div class="wf"><button type="button" class="sm" id="nwb" aria-expanded="false" aria-controls="nw">+ Agregar nuevo trabajador o cuadrilla</button>${nuevoTrabHTML(f)}</div>`:'')).join('')}</div>${otrosMatHTML(r.otrosMat||[])}<div id="lab" class="lab" hidden></div><div id="stk" class="stk" aria-live="polite"></div>`:`<div class="fgrid">${defs.slice(0,3).map(d=>F(d,r[d.k])).join('')}</div><div class="casilla c1"><h3>Casilla 1 · Trabajadores <span class="small mute">(con pago)</span></h3><div class="fgrid">${defs.slice(3).map(d=>F(d,r[d.k])).join('')}</div>`}${chips}${rev}`,B);
+ modal((id?'Actividad':'Nueva actividad')+' · '+FINCAS[f].n,`${!puede&&id?'<p class="note">Solo lectura: este registro ya fue revisado o pertenece a otro usuario.</p>':''}${id?`<div class="fgrid">${defs.map(d=>F(d,r[d.k])+(d.k==='trabajador'&&esAsis()?`<div class="wf"><button type="button" class="sm" id="nwb" aria-expanded="false" aria-controls="nw">+ Agregar nuevo trabajador o cuadrilla</button>${nuevoTrabHTML(f)}</div>`:'')).join('')}</div>${otrosMatHTML(r.otrosMat||[])}<div id="lab" class="lab" hidden></div><div id="stk" class="stk" aria-live="polite"></div>`:`<div class="fgrid">${defs.slice(0,3).map(d=>F(d,r[d.k])).join('')}</div><div class="casilla c1"><h3>Casilla 1 · Trabajadores <span class="small mute">(con pago)</span></h3><div class="fgrid">${defs.slice(3).map(d=>F(d,r[d.k])).join('')}</div>`}${chips}${rev}<div id="dup" class="dup" role="alert" hidden></div>`,B);
+ dlg.querySelector('.df').addEventListener('click',e=>{BOT=e.target.closest('button')||BOT},true);
  const upd=()=>{const o=leer(dlg,defs);$('#f__total').value=money(o.jornal*o.precio+o.bono)};dlg.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',upd));upd();
  LAB=labForm(f,r,id,filas);const vis=()=>{const e=$('#stk');if(e)e.innerHTML=avisoStock(f,filas(),r);LAB.pinta()};bindOtrosMat(c.medidas,vis);
- const cuerpo=dlg.querySelector('.db');cuerpo.addEventListener('input',()=>setTimeout(vis));cuerpo.addEventListener('change',()=>setTimeout(vis));vis();
+ const cuerpo=dlg.querySelector('.db');cuerpo.addEventListener('input',()=>{quitaDup();setTimeout(vis)});cuerpo.addEventListener('change',()=>setTimeout(vis));vis();
  if(CFG.modo==='supabase')Promise.all([DB.load('movs'),DB.load('productos')]).then(()=>{if(cuerpo.isConnected)vis()}).catch(()=>{});
  if(id&&$('#nw'))bindNuevoTrab(f);
  if(!id){$('[name=t_actividad]').oninput=e=>{const u=$('[name=t_rend]');if(/racimo|cosecha|embarque|enfund/i.test(e.target.value)&&u.value==='Ninguno')u.value='Racimos'};$('#wq').oninput=e=>{const q=e.target.value.toLowerCase();$$('#wch label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q))};
@@ -931,21 +940,27 @@ const enPares=R=>[...R].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||(a
 const clsPar=(r,prev)=>[prev&&grupoAct(prev)!==grupoAct(r)?'gtop':'',esTodo(r.trabajador)?'c2row':''].join(' ').trim();
 // Clave de un registro: misma finca, fecha, lote, actividad y trabajador = el mismo registro (no se duplica, se actualiza).
 const normA=v=>String(v??'').trim().toLowerCase();
-const claveAct=a=>[a.finca,a.fecha,a.lote||'',normA(a.actividad),normA(a.trabajador)].join('|');
+const claveAct=a=>[a.finca,a.fecha,a.lote||'',normA(a.actividad),normA(a.trabajador),...(num(a.nRep)>1?[num(a.nRep)]:[])].join('|');
+// Dos trabajos iguales el mismo día (ej. dos personas de una cuadrilla) se guardan aparte: el segundo lleva nRep 2, el tercero 3…
+const igualesA=(f,o,w,menos)=>{const k=claveAct({...o,finca:f,trabajador:w,nRep:0});return S.actividades.filter(a=>a.finca===f&&a.id!==menos&&a.creadoPor!=='Histórico Excel'&&claveAct({...a,nRep:0})===k)};
+const sigRep=L=>Math.max(1,...L.map(a=>num(a.nRep)))+1;
+const puedeAct=a=>esAsis()||ME.rol==='admin_platano'||(a.creadoPor===ME.nombre&&a.estado!=='Revisado');
 const esDupl=e=>/23505|duplicate key|unique/i.test(e?.message||'');
-async function guardarActs(f,o,ws,ids){
+// modo: 'aparte' = otro registro aunque haya uno igual; 'reemplazar' = cambiar el que ya está. Sin modo nunca se toca un registro ajeno a esta ventana.
+async function guardarActs(f,o,ws,ids,modo=''){
  if(CFG.modo==='supabase')try{await DB.load('actividades',15000)}catch(e){if(!pasajero(e))throw e} // traer lo último de la base antes de decidir; sin internet se decide con lo que hay en el equipo
+ const yaHay=()=>new Error('duplicate key: ya existe un registro igual');
  let nuevos=0,act=0,omit=0;const add=[];
- for(const w of ws){const fila={...o,finca:f,trabajador:w},k=claveAct(fila);
-  const ex=S.actividades.find(a=>a.finca===f&&a.creadoPor!=='Histórico Excel'&&claveAct(a)===k)||(ids[w]&&S.actividades.find(a=>a.id===ids[w]));
-  if(ex){const puede=esAsis()||ME.rol==='admin_platano'||(ex.creadoPor===ME.nombre&&ex.estado!=='Revisado');
-   if(!puede){omit++;continue}
+ for(const w of ws){const fila={...o,finca:f,trabajador:w};let ex=ids[w]&&S.actividades.find(a=>a.id===ids[w]); // reintento de esta misma ventana
+  if(!ex){const L=igualesA(f,o,w);if(L.length){if(modo==='aparte')fila.nRep=sigRep(L);else if(modo==='reemplazar'&&L.length===1)ex=L[0];else throw yaHay()}}
+  if(ex){if(!puedeAct(ex)){omit++;continue}
    await DB.upd('actividades',ex.id,{...conConsumo({otrosMat:[],...fila},ex),estado:esAsis()?ex.estado:'Pendiente'});act++}
   else{ids[w]=ids[w]||uid();add.push({...conConsumo(fila),id:ids[w],estado:esAsis()?'Revisado':'Pendiente'})}}
- for(const row of add){try{await DB.add('actividades',row);nuevos++}
-  catch(e){if(!esDupl(e))throw e; // ya estaba en la base (doble clic o reintento): se actualiza en vez de duplicar
-   await DB.load('actividades');const ex=S.actividades.find(a=>a.id===row.id||(a.creadoPor!=='Histórico Excel'&&claveAct(a)===claveAct(row)));
-   if(ex){const{id:_,...resto}=row;await DB.upd('actividades',ex.id,resto);act++}}}
+ for(const row of add)for(let i=0;;i++){try{await DB.add('actividades',row);nuevos++;break}
+  catch(e){if(!esDupl(e))throw e;
+   await DB.load('actividades');const ex=S.actividades.find(a=>a.id===row.id); // el envío anterior sí llegó (doble clic o reintento)
+   if(ex){const{id:_,...resto}=row;await DB.upd('actividades',ex.id,resto);act++;break}
+   const L=igualesA(f,row,row.trabajador);if(modo!=='aparte'||!L.length||i>2)throw e;row.nRep=sigRep(L)}} // otro equipo guardó uno igual en ese momento
  if(CFG.modo==='supabase'&&(RED.off||RED.vencida)&&(nuevos||act))return plural(nuevos+act,'registro guardado','registros guardados')+' en este equipo, por enviar'+(omit?' · '+omit+' no se cambiaron porque ya fueron revisados o son de otro usuario':'');
  return [nuevos?nuevos+' registro(s) nuevo(s)':'',act?act+' registro(s) ya existía(n) y se actualizaron':'',omit?omit+' no se cambiaron porque ya fueron revisados o son de otro usuario':''].filter(Boolean).join(' · ')||'Sin cambios'}
 // «Actualizar»: elegir un registro ya guardado y corregirlo (modifica el mismo registro, no crea otro).
