@@ -94,7 +94,7 @@ body:has(#dlg[open]) #toast{inset:18px auto auto 50%} /* con una ventana abierta
 @media(max-width:600px){h1{font-size:24px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
 .rg.tw{max-height:78vh}.rg table{min-width:980px;table-layout:fixed}.rg td{vertical-align:top;border-inline-start:1px solid var(--line);white-space:normal}.rg th:first-child,.rg td:first-child{width:118px;position:sticky;left:0;z-index:1;background:var(--panel);text-align:left;white-space:normal}.rg thead th:first-child,.rg thead th:last-child{z-index:3;background:light-dark(#f1f6f0,#1d2721)}.rg thead th{white-space:normal}.rg tbody th{font-size:13px;text-transform:none;letter-spacing:0;color:var(--ink);vertical-align:top}.rg th:last-child,.rg td:last-child{width:96px;position:sticky;right:0;z-index:1;background:var(--panel);text-align:center}.rg td.rg-n{font-size:20px;font-weight:800;vertical-align:top;text-align:center}.rg td.rg-0{background:light-dark(#eef0ee,#121713)}
 @media(max-width:900px){.rg th:last-child,.rg td:last-child{position:static}.rg th:first-child,.rg td:first-child{width:92px}}
-.rg-pago .rg-f{position:sticky;z-index:1;background:var(--panel);text-align:center;padding-inline:6px}.rg-pago thead .rg-f{z-index:3;background:light-dark(#f1f6f0,#1d2721)}.rg-pago td.rg-m{font-size:14px;white-space:nowrap}@media(max-width:900px){.rg-pago .rg-f{position:static}}
+.rg-pago .rg-f{position:sticky;z-index:1;background:var(--panel);text-align:center;padding-inline:6px}.rg-pago thead .rg-f{z-index:3;background:light-dark(#f1f6f0,#1d2721)}.rg-pago tbody .rg-f,.rg-pago tfoot .rg-f{border-inline-start:0;box-shadow:-1px 0 0 var(--line)}.rg-pago td.rg-m{font-size:14px;white-space:nowrap}@media(max-width:900px){.rg-pago .rg-f{position:static}}
 .rg-a{border-radius:6px;overflow:hidden;border:1px solid var(--line);font-size:12px;line-height:1.35}.rg-a+.rg-a{margin-top:6px}.rg-a b{display:block;padding:3px 6px;background:var(--rb);color:var(--rt,#16211a)}.rg-a span{display:block;padding:2px 6px;overflow-wrap:anywhere}
 .rg-vd{--rb:#7cc08a}.rg-nj{--rb:#eba583}.rg-am{--rb:#f5c26b}.rg-yl{--rb:#ffe14d}.rg-ow{--rb:#f4d98b}.rg-az{--rb:#8fc1e8}.rg-gr{--rb:#4b5157;--rt:#fff}.rg-rs{--rb:#efb3cf}.rg-vc{--rb:#c3dd8c}.rg-tl{--rb:#8ed0c6}.rg-sm{--rb:#c9b8ea}.rg-ot{--rb:#d5dad6}
 @media print{#side,#top,.noprint{display:none!important}#app{display:block}body{background:#fff}}
@@ -413,7 +413,7 @@ dialog table{font-size:12.5px}dialog th{font-size:10.5px}
     <p id="lpen" class="note small" hidden></p>
     <button class="pri" type="submit" id="lbtn">Ingresar</button>
     <button type="button" class="inst" data-inst hidden>Instalar la app en este equipo</button>
-    <p class="ver">Versión 1.20</p>
+    <p class="ver">Versión 1.21</p>
     <details class="small mute" id="demoinfo"><summary>Versión de prueba: usuarios iniciales</summary><div id="demousers"></div></details>
   </form>
 </div>
@@ -428,7 +428,7 @@ dialog table{font-size:12.5px}dialog th{font-size:10.5px}
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=t&&t.tHead?t.tHead.rows[0].cells[i]?.textContent||'':''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="config.js?v=4"></script>
 <script src="navidad.js?v=4"></script>
-<script src="app.js?v=57"></script>
+<script src="app.js?v=58"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))</script>
 </body>
 </html>
