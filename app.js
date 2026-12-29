@@ -760,7 +760,7 @@ function vAct(m,f){const k='act'+f;TAB[k]=TAB[k]||'reg';const c=CAT(f);
  bindTabs(m,t=>{TAB[k]=t;re()});bindFiltro(m,k,re);const n=$('#nuevo');if(n)n.onclick=()=>formAct(f,null,re);const ac=$('#actu');if(ac)ac.onclick=async()=>{ac.disabled=true;ac.textContent='Cargando…';try{await elegirActualizar(f,re)}finally{ac.disabled=false;ac.textContent='Actualizar'}};$('#exp').onclick=()=>exportar(cols,rows,'Actividades '+FINCAS[f].n);$('#pdf').onclick=()=>pdfAbre({finca:f,titulo:modNom(f,'act'),cols,base:porDia(enPares(R)),arma,firmas:1});
  if(TAB[k]==='gen'){const fl=FIL[k],H=R.filter(a=>a.fecha),sm=uniq(H.map(a=>lunes(a.fecha))).sort(),corta=!fl.desde&&!fl.hasta&&sm.length>2; // sin fechas elegidas: las dos últimas semanas
   rgPinta(f,corta?H.filter(a=>lunes(a.fecha)>=sm[sm.length-2]):H);
-  $('#kp').insertAdjacentHTML('afterbegin',`<p class="mute">Qué hizo cada trabajador, día por día, con sus días laborados. «Todo el personal» va al final y no suma días.${corta?' Se muestran las dos últimas semanas; para ver otras, elija Desde y Hasta.':''}</p>`)}}
+  $('#kp').insertAdjacentHTML('afterbegin',`<p class="mute">Qué hizo cada trabajador, día por día, con sus días laborados. «Todo el personal» va al final y no suma días; sus insumos se reparten entre quienes fumigaron, según los tanques de cada uno.${corta?' Se muestran las dos últimas semanas; para ver otras, elija Desde y Hasta.':''}</p>`)}}
 const porDia=R=>[...R].sort(porFecha); // en papel, del día más antiguo al más nuevo
 
 function vRevision(m){const k='rev';FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',estado:'Pendiente'};const re=()=>vRevision(m);
@@ -781,7 +781,7 @@ function vRevision(m){const k='rev';FIL[k]=FIL[k]||{desde:'',hasta:'',q:'',estad
 // Las filas «Todo el personal» van al final, porque ahí se anotan insumos y cosecha de la cuadrilla, y no suman días.
 const RG_COL=[[/deshoje/,'vd'],[/deshije/,'nj'],[/apuntal|cujes/,'am'],[/enfund|corbat/,'yl'],[/fertiliz/,'ow'],[/maleza \(fumig|fumig|insectos|sigatoka/,'az'],[/maleza|chapea|limpieza de terreno/,'gr'],[/poliniz/,'rs'],[/cosecha|corte|embarque/,'vc'],[/poda|deschante/,'tl'],[/semilla|siembra/,'sm']];
 const rgCol=a=>(RG_COL.find(([x])=>x.test(normM(a)))||[,'ot'])[1];
-const rgDet=r=>[num(r.cant)?nf(r.cant)+(r.rend&&r.rend!=='Ninguno'?' '+r.rend:''):'',matTxt(r)?'Insumos: '+matTxt(r):'',r.obs&&normM(r.obs)!=='s/n'?r.obs:''].filter(Boolean);
+const rgDet=r=>[num(r.cant)?nf(r.cant)+(r.rend&&r.rend!=='Ninguno'?' '+r.rend:''):'',matTxt(r)?'Insumos: '+matTxt(r):'',r.rep?`Insumos por ${nf(r.cant)} de ${nf(r.rep.tanques)} tanques: `+r.rep.mats.map(x=>nf(x.cantMat,3)+' '+(x.medida&&x.medida!=='Ninguno'?x.medida+' ':'')+x.material).join(' + '):'',r.repA?`Repartido por tanque (${nf(r.repA.tanques)}) entre ${r.repA.quien.join(' y ')}`:'',r.obs&&normM(r.obs)!=='s/n'?r.obs:''].filter(Boolean);
 const rgTit=r=>r.actividad+' · '+loteTxt(r.lote)+(r.veces>1?' (×'+r.veces+')':'');
 // Las cuadrillas repiten el mismo registro varias veces en un día: se muestra uno solo con (×veces).
 const rgJunta=X=>{const m=new Map();X.forEach(r=>{const k=JSON.stringify([rgTit(r),rgDet(r)]);if(m.has(k))m.get(k).veces++;else m.set(k,{...r,veces:1})});return [...m.values()].sort((a,b)=>rgTit(a).localeCompare(rgTit(b),'es',{numeric:true}))};
@@ -804,8 +804,18 @@ function rgHTML(R){if(!R.length)return '<div class="empty card">Sin registros pa
 function rgTablas(R){const D=rgDatos(R),cel=L=>L.map(r=>[rgTit(r).toUpperCase(),...rgDet(r)].join('\n')).join('\n\n');
  const res=D.sems.length>1&&D.res.length?[{titulo:'Días laborados por trabajador',head:['Trabajador',...D.sems.map(s=>'Semana '+isoWeek(s.l)),'Total de días'],n:[false,...D.sems.map(()=>true),true],body:D.res.map(x=>[x.t,...x.s.map(n=>String(n||'-')),String(x.n)]),foot:['Total de jornadas',...D.sems.map(s=>String(s.jor)),String(D.tot)]}]:[];
  return [...res,...D.sems.map(s=>({titulo:s.tit,head:['Trabajador',...s.dias.map(f=>rgDia(f)+'\n'+fdate(f)),'Días laborados'],n:[...Array(8).fill(false),true],body:s.filas.map(x=>[x.t,...x.c.map(cel),x.todo?'':String(x.dias)]),foot:['Trabajadores por día',...s.porDia.map(n=>String(n||'-')),String(s.jor)]}))]}
+// Plátano: los insumos de «Todo el personal» (ej. 7.2 Control de maleza) se reparten entre quienes hicieron esa misma labor
+// (3.3 Control de maleza) ese día y en ese lote, según los tanques de cada uno. Solo se muestra: no toca registros ni inventario.
+// Se calcula con todos los registros de la finca, no con los filtrados, para que un filtro no cambie lo que le toca a cada uno.
+function rgReparto(f,G){if(f!=='platano')return G;
+ const cl=a=>[a.fecha,a.lote,normM(a.actividad).replace(/^[\d.\s]+/,'')].join('|'),A=S.actividades.filter(a=>a.finca===f&&a.fecha&&a.lote),T=new Map(),I=new Map(),mete=(m,k,v)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(v)};
+ A.forEach(a=>{if(esTodo(a.trabajador)){if(matsDe(a).some(x=>num(x.cantMat)>0))mete(I,cl(a),a)}else if(/^tanque/.test(normM(a.rend))&&num(a.cant)>0)mete(T,cl(a),a)});
+ const datos=k=>{const t=T.get(k),i=I.get(k);if(!t||!i)return null;const m=new Map();i.flatMap(matsDe).filter(x=>num(x.cantMat)>0).forEach(x=>{const q=x.material+'|'+(x.medida||'');m.set(q,{...x,cantMat:(m.get(q)?.cantMat||0)+num(x.cantMat)})});return {tanques:sum(t,a=>a.cant),quien:uniq(t.map(a=>a.trabajador)),mats:[...m.values()],t,i}};
+ return G.map(r=>{const D=r.lote?datos(cl(r)):null;if(!D)return r;
+  if(D.i.some(a=>a.id===r.id))return {...r,repA:D};
+  return D.t.some(a=>a.id===r.id)?{...r,rep:{tanques:D.tanques,mats:D.mats.map(x=>({...x,cantMat:x.cantMat*num(r.cant)/D.tanques}))}}:r})}
 // Dibuja el reporte en #kp y #out y deja listos Exportar y Descargar PDF. Lo usan Pagos (Palma) y Control de actividades (Plátano).
-function rgPinta(f,G){const R=G.filter(r=>!esTodo(r.trabajador)),kp=(v,l)=>`<div class="card kpi"><b>${nf(v,0)}</b><span>${l}</span></div>`;
+function rgPinta(f,G0){const G=rgReparto(f,G0),R=G.filter(r=>!esTodo(r.trabajador)),kp=(v,l)=>`<div class="card kpi"><b>${nf(v,0)}</b><span>${l}</span></div>`;
  $('#kp').innerHTML=`<div class="grid g4" style="margin-bottom:12px">${kp(uniq(R.map(r=>r.trabajador)).length,'Trabajadores')}${kp(jornadasDe(R),'Jornadas de trabajadores (suma de días laborados)')}${kp(diasLab(R),'Días con trabajo registrado')}${kp(uniq(G.map(r=>r.actividad)).length,'Actividades distintas')}</div>`;
  $('#out').innerHTML=rgHTML(G);
  $('#exp').onclick=()=>{const X=rgTablas(G);if(!X.length)return toast('No hay registros para exportar');const W=Math.max(...X.map(t=>t.head.length));exportar([...Array(W)].map((_,i)=>({l:i?'':'Reporte General',v:x=>x[i]??''})),X.flatMap(t=>[[t.titulo],t.head.map(h=>h.replace('\n',' ')),...t.body,t.foot,[]]),'Reporte General trabajadores '+FINCAS[f].n)};
