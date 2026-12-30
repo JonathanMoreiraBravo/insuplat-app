@@ -2207,7 +2207,7 @@ function pyCalc(K,C,lote){const g=pyCfg(lote)||{},l=C.L.find(x=>x.lote===lote)||
  const s=sum(R,r=>r.s),fin=hay?s+sum(R,r=>r.fin-r.s)*(T.suma?T.techo/T.suma:1):null,cajas=pyCajas(K,plantas,C.rxc),k=hay?s/T.techo:null,rubMal=R.filter(r=>r.nv==='al');
  return {lote,g,siembra,plantas,has,est,w,items,R,T,s,fin,cajas,k,hay,nv:!hay?'nd':peor(nivel(k,U),rubMal.length?'ro':'ok'),rubMal,U}}
 /* ---- colines: cuántos van, cuántos faltan y cuántos se guardan para resiembra ---- */
-const pyResi=K=>K.resi===undefined||K.resi===''?1.1:num(K.resi); // % de resiembra sobre los colines del lote
+const pyResi=K=>K.resi===undefined||K.resi===''?10:num(K.resi); // % de resiembra sobre los colines del lote
 const pyDia=a=>a.fecha+'|'+a.lote;
 // Colines de un día: el total de «Todo el personal» si existe; si todas las filas dicen lo mismo es el total repetido por trabajador; si no, se suman.
 function pyColDia(k){const R=S.actividades.filter(a=>a.finca==='platano'&&pyDia(a)===k&&a.rend==='Colines'&&num(a.cant)>0),T=R.filter(a=>esTodo(a.trabajador)),V=R.map(a=>num(a.cant));
