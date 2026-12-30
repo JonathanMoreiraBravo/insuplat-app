@@ -2,6 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<!-- Publicación: súbala SIEMPRE al publicar; con ella las páginas abiertas saben que hay algo nuevo. La versión que ve el usuario es la del ingreso (class="ver"). Esta línea debe ir antes que esa. -->
+<meta name="publicacion" content="Versión 1.23.1">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Insuplat · Sistema agrícola</title>
 <meta name="claude:search" content="Aplicación de gestión agrícola con dos módulos, palma y plátano: control de actividades diarias, producción y ventas, matriz de costos, compras, inventario y bodega. Ingreso por cédula y clave con usuarios por rol y un panel para revisar lo que registran los responsables de campo. Similar a un ERP agrícola o sistema de finca.">
@@ -429,7 +431,7 @@ dialog table{font-size:12.5px}dialog th{font-size:10.5px}
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=t&&t.tHead?t.tHead.rows[0].cells[i]?.textContent||'':''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="config.js?v=4"></script>
 <script src="navidad.js?v=4"></script>
-<script src="app.js?v=60"></script>
+<script src="app.js?v=61"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))</script>
 </body>
 </html>
